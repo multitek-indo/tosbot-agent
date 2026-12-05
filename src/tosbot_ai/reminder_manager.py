@@ -32,7 +32,7 @@ def button(label,action,rid,rev):
     return {'text':label,'callback_data':f'rem:{action}:{rid}:{rev}'}
 
 def buttons(rid,rev):
-    return [[button('Tunda 30 menit','snooze',rid,rev),button('Besok jam sama','tomorrow',rid,rev)],
+    return [[button('Geser 30 menit','snooze',rid,rev),button('Geser 1 hari','tomorrow',rid,rev)],
             [button('Batalkan pengingat','cancel',rid,rev)]]
 
 def add(engine,d):
@@ -78,8 +78,8 @@ def list_active(db,owner,tz,offset=0):
     keyboard=[]
     for i,r in enumerate(rows,offset+1):
         lines.append(f"{i}. {r['title']}\n{stamp(r['due'],tz)} · {REPEAT.get(r['repeat_kind'],'Tidak diketahui')}"+(' · Pengiriman belum terkonfirmasi' if r['state']=='uncertain' else ''))
-        keyboard.append([button(f'{i}. Tunda 30m','snooze',r['id'],r['revision']),
-                         button(f'{i}. Besok','tomorrow',r['id'],r['revision']),
+        keyboard.append([button(f'{i}. Geser 30m','snooze',r['id'],r['revision']),
+                         button(f'{i}. Geser 1 hari','tomorrow',r['id'],r['revision']),
                          button(f'{i}. Batal','cancel',r['id'],r['revision'])])
     nav=[]
     if offset:nav.append({'text':'Sebelumnya','callback_data':f'rem:list:{offset-PAGE}'})
@@ -91,7 +91,7 @@ def act(db,owner,tz,data,now=None):
     now=int(time.time() if now is None else now)
     page=re.fullmatch(r'rem:list:(\d{1,8})',data)
     if page:return list_active(db,owner,tz,int(page[1]))
-    m=re.fullmatch(r'rem:(snooze|tomorrow|cancel):(\d{1,18}):(\d{1,18})',data)
+    m=re.fullmatch(r'rem:(again|snooze|tomorrow|cancel):(\d{1,18}):(\d{1,18})',data)
     if not m:return 'Tombol pengingat tidak berlaku.'
     action,rid,rev=m[1],int(m[2]),int(m[3])
     con=ensure(db)
@@ -104,6 +104,16 @@ def act(db,owner,tz,data,now=None):
             return 'Pengingat sudah berubah atau tombol tidak berlaku. Ketik daftar pengingat.'
         if r['state']=='sent' and action=='cancel':return 'Pengingat ini sudah dikirim.'
         repeat=r['repeat_kind']
+        if action=='again':
+            if repeat not in ('daily','weekly') or r['state']!='pending':
+                return 'Tombol pengingat tambahan tidak berlaku.'
+            due=now+1800
+            child=con.execute("INSERT INTO reminders(owner,title,due,created_at) VALUES(?,?,?,?)",
+                (owner,r['title'],due,now)).lastrowid
+            con.execute('INSERT INTO reminder_rules VALUES(?,?,0)',(child,'once'))
+            # Consume this occurrence's button; leave the recurring due unchanged.
+            con.execute('INSERT OR REPLACE INTO reminder_rules VALUES(?,?,?)',(rid,repeat,rev+1))
+            return ReminderMessage(f"Pengingat tambahan tersimpan:\n{r['title']}\n{stamp(due,tz)}\nJadwal rutin tidak berubah.",buttons(child,0))
         if action=='cancel':
             con.execute("UPDATE reminders SET state='cancelled' WHERE id=?",(rid,))
             con.execute('INSERT OR REPLACE INTO reminder_rules VALUES(?,?,?)',(rid,repeat,rev+1))
@@ -139,7 +149,8 @@ def deliver_due(db,tg,tz,now=None):
                 nxt=old+timedelta(days=days*steps)
                 if nxt.timestamp()<=now:nxt+=timedelta(days=days)
                 con.execute('UPDATE reminders SET due=? WHERE id=?',(int(nxt.timestamp()),rid))
-                keyboard=buttons(rid,rev)
+                keyboard=[[button('Ingatkan lagi 30 menit','again',rid,rev)],
+                          [button('Batalkan pengulangan','cancel',rid,rev),{'text':'Kelola jadwal','callback_data':'rem:list:0'}]]
                 suffix='\nJadwal berikutnya: '+stamp(nxt.timestamp(),tz)
             else:
                 con.execute("UPDATE reminders SET state='uncertain' WHERE id=?",(rid,))

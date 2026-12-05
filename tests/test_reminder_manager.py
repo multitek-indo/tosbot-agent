@@ -30,9 +30,16 @@ def test_repeat_and_replay(tmp_path,monkeypatch):
         assert nxt==due+86400*21
         rm.deliver_due(db,tg,TZ,due+86400*15)
         assert tg.say.call_count==1
-        cb=tg.say.call_args.kwargs['reply_markup']['inline_keyboard'][1][0]['callback_data']
-        assert 'dibatalkan' in rm.act(db,55,TZ,cb,due)
-        assert db.db.execute('SELECT state FROM reminders').fetchone()[0]=='cancelled'
+        keyboard=tg.say.call_args.kwargs['reply_markup']['inline_keyboard']
+        cb=keyboard[0][0]['callback_data']
+        assert 'Jadwal rutin tidak berubah' in rm.act(db,55,TZ,cb,due+86400*15)
+        assert 'sudah berubah' in rm.act(db,55,TZ,cb,due+86400*15)
+        assert db.db.execute('SELECT due FROM reminders WHERE id=1').fetchone()[0]==nxt
+        assert db.db.execute('SELECT COUNT(*) FROM reminders').fetchone()[0]==2
+        listing=rm.list_active(db,55,TZ)
+        cancel=next(x['callback_data'] for row in listing.keyboard for x in row if x['callback_data'].startswith('rem:cancel:1:'))
+        assert 'dibatalkan' in rm.act(db,55,TZ,cancel,due)
+        assert db.db.execute('SELECT state FROM reminders WHERE id=1').fetchone()[0]=='cancelled'
     finally:db.db.close()
 
 def test_legacy_uncertain_delivery_and_restart(tmp_path):
