@@ -1,0 +1,24 @@
+[Unit]
+Wants=network-online.target
+After=network-online.target
+[Service]
+Type=oneshot
+User=tosbot-ai
+Group=tosbot-ai
+Environment=PYTHONPATH=/opt/tosbot-ai/src
+Environment=OMP_THREAD_LIMIT=1
+ExecStart=/opt/tosbot-ai/venv/bin/python -m tosbot_ai.knowledge_ocr
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+ReadWritePaths=/var/lib/tosbot-ai/intelligence
+MemoryMax=1G
+TasksMax=30
+TimeoutStartSec=25min

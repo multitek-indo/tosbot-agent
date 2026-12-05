@@ -1,0 +1,9 @@
+[Unit]
+Description=Incremental knowledge and OCR refresh
+[Timer]
+OnBootSec=1min
+OnUnitInactiveSec=1min
+AccuracySec=1s
+Unit=tosbot-knowledge-sync.service
+[Install]
+WantedBy=timers.target

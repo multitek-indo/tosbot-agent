@@ -181,7 +181,8 @@ def _process_group(update:dict,tg:Telegram,s:Settings,group_assistant:GroupAssis
         # Read-only dashboard questions and photos, only for explicitly trusted groups.
         if (business_bridge is not None and s.trusted_group_admin and
                 chat_id in s.allowed_group_ids):
-            found=business_bridge.answer(clean)
+            found=(business_bridge.answer(clean,ai_finance=False)
+                   if isinstance(business_bridge,BusinessBridge) else business_bridge.answer(clean))
             if found is not None:
                 _send_business_answer(tg,business_bridge,found,chat_id,
                                       msg.get('message_id'),msg.get('message_thread_id'))
@@ -191,7 +192,6 @@ def _process_group(update:dict,tg:Telegram,s:Settings,group_assistant:GroupAssis
                 trusted_routers[chat_id]=(TrustedGroupTerminal(s,db,chat_id),
                     Engine(replace(s,owner_id=chat_id),db))
             terminal, engine=trusted_routers[chat_id]
-            engine.business_bridge=business_bridge
             doc=None
             if reply_only:
                 # A conversational Reply may continue draft/PDF workflows, but
@@ -242,12 +242,16 @@ def process_update(update:dict,tg:Telegram,engine:Engine,s:Settings,terminal:Ter
     if text=='/myid' and chat.get('type')=='private' and user_id:
         tg.say(chat_id,f'Telegram user ID Anda: {user_id}\nIsikan nilai ini ke TELEGRAM_OWNER_ID di file konfigurasi.')
         return
-    if user_id!=s.owner_id or chat.get('type')!='private':
+    if (user_id!=s.owner_id or chat.get('type')!='private' or chat_id!=s.owner_id
+            or user.get('is_bot') or msg.get('sender_chat')):
         log.warning('rejected Telegram update from unauthorized user/chat')
         return
     if not text:
         tg.say(chat_id,'Untuk saat ini TosBot menerima pesan teks. Kirim /help untuk contoh.');return
     try:
+        from .intelligence import route as intelligence_route
+        if intelligence_route(update,tg,s):
+            return
         term_reply = terminal.handle(text) if terminal is not None else None
         if term_reply is not None:
             tg.say(chat_id,term_reply)
@@ -264,7 +268,11 @@ def process_update(update:dict,tg:Telegram,engine:Engine,s:Settings,terminal:Ter
                 return
         if isinstance(engine,Engine):
             engine.business_bridge=business_bridge
-        reply,doc=engine.handle(text)
+        if isinstance(engine,Engine):
+            from .brain import dispatch as brain_dispatch
+            reply,doc=brain_dispatch(update,engine,text,s)
+        else:
+            reply,doc=engine.handle(text)
         try:
             tg.say(chat_id,reply)
             if doc is not None:tg.file(chat_id,doc)
