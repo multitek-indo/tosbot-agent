@@ -5,6 +5,7 @@ import re
 import sqlite3
 import time
 from datetime import date, datetime
+from collections import Counter
 from zoneinfo import ZoneInfo
 from fastapi import HTTPException
 from pydantic import BaseModel, Field
@@ -107,6 +108,33 @@ def _existing_income(con,source,fid):
         if imp is not None:imp.close()
 
 
+def payment_issues(con,account_id=None):
+    """Detect broken active receipt links; never repair cash or infer payment."""
+    query="SELECT account_id,finance_source,finance_id,amount,ts FROM invoice_payments WHERE voided_at IS NULL"
+    rows=list(con.execute(query+(" AND account_id=?" if account_id is not None else ""), (account_id,) if account_id is not None else ()))
+    bad=set()
+    local={r['id']:(r['amount'],r['ts']) for r in con.execute(
+        "SELECT f.id,f.amount,f.ts FROM finances f JOIN invoice_payments p ON p.finance_source='dashboard' AND p.finance_id=f.id AND p.voided_at IS NULL WHERE f.kind='income' AND f.id NOT IN (SELECT finance_id FROM finance_voids)")}
+    remote={}
+    ids=sorted({r['finance_id'] for r in rows if r['finance_source']=='telegram'})
+    if ids:
+        imp=st.imported()
+        if imp is not None:
+            try:
+                for i in range(0,len(ids),500):
+                    batch=ids[i:i+500]
+                    sql="SELECT id,amount,ts FROM finance WHERE kind='income' AND id IN ("+','.join('?' for _ in batch)+")"
+                    for r in imp.execute(sql,batch):remote[r['id']]=(r['amount'],r['ts'])
+            except sqlite3.Error:
+                # An unavailable/incompatible snapshot cannot verify these links.
+                remote.clear()
+            finally:imp.close()
+    for r in rows:
+        actual=(local if r['finance_source']=='dashboard' else remote if r['finance_source']=='telegram' else {}).get(r['finance_id'])
+        if actual!=(r['amount'],r['ts']):bad.add(r['account_id'])
+    return bad
+
+
 def pay(con,source,doc_id,data,actor):
     a=_account(con,source,doc_id)
     paydate=day(data.date)
@@ -119,6 +147,8 @@ def pay(con,source,doc_id,data,actor):
         if old['payload']!=fingerprint:raise HTTPException(409,'Permintaan pembayaran sudah dipakai.')
         if old['voided_at'] is not None:raise HTTPException(409,'Pembayaran ini sudah dibatalkan. Buat pembayaran baru jika diperlukan.')
         return {'id':old['id'],'replayed':True}
+    if payment_issues(con,a['id']):
+        raise HTTPException(409,'Pemasukan terkait berubah atau tidak tersedia. Periksa histori pembayaran sebelum mencatat pembayaran baru.')
     if data.amount>a['total']-_paid(con,a):
         raise HTTPException(409,'Pembayaran melebihi sisa tagihan. Segarkan data.')
     ts=int(datetime.fromisoformat(paydate+'T12:00:00').replace(tzinfo=TZ).timestamp())
@@ -165,16 +195,22 @@ def report(documents,snapshot,q='',status='all',limit=100,offset=0):
     with st.db() as con:
         accounts={(r['source'],r['number']):dict(r) for r in con.execute('SELECT * FROM invoice_accounts')}
         totals={r['account_id']:r['paid'] for r in con.execute('SELECT account_id,SUM(amount) paid FROM invoice_payments WHERE voided_at IS NULL GROUP BY account_id')}
+        bad=payment_issues(con)
+    duplicates=Counter((d['source'],d['number']) for d in documents if d['kind']=='invoice')
     rows=[];seen=set();unknown=0;review=0
     for doc in documents:
         if doc['kind']!='invoice':continue
         key=(doc['source'],doc['number']);seen.add(key);a=accounts.get(key)
         if q.casefold().strip() not in (doc['number']+' '+doc['customer']).casefold():continue
         row={k:doc[k] for k in ('id','source','number','customer','total','created_at')}
-        if not a:
+        if duplicates[key]>1:
+            row.update(status='review',paid=None,remaining=None,due_date='',overdue=False,review_reason='Nomor invoice ganda dalam satu sumber.')
+        elif not a:
             row.update(status='untracked',paid=None,remaining=None,due_date='',overdue=False)
         elif not _matching(a,doc):
-            row.update(status='review',paid=None,remaining=None,due_date='',overdue=False)
+            row.update(status='review',paid=None,remaining=None,due_date='',overdue=False,review_reason='Identitas atau nilai invoice berubah.')
+        elif a['id'] in bad or not 0<=a['opening_paid']+totals.get(a['id'],0)<=a['total']:
+            row.update(status='review',paid=None,remaining=None,due_date=a['due_date'],overdue=False,account_id=a['id'],review_reason='Pemasukan terkait berubah atau saldo tidak konsisten.')
         else:
             paid=a['opening_paid']+totals.get(a['id'],0)
             remaining=a['total']-paid
