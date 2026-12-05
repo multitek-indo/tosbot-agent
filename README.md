@@ -1,13 +1,16 @@
 # TosBot AI Agent + MULTITEK Operations Dashboard
 
-**Rilis terintegrasi:** TosBot AI Agent **v1.13.1** · Dashboard Web **v0.3.0**
+**Source `main` terbaru:** Finance Reporting & AI Telegram PDF (hotfix terintegrasi).  
+**Rilis bertag sebelumnya:** TosBot AI Agent **v1.13.1** · Dashboard Web **v0.3.0**
 
 **Repository:** [multitek-indo/tosbot-agent](https://github.com/multitek-indo/tosbot-agent)  
 **Platform:** Ubuntu VPS · Telegram · Python · SQLite
 
 TosBot adalah asisten operasional berbasis Telegram untuk mengelola VPS dan pekerjaan bisnis. Dashboard web menyediakan tampilan untuk pelanggan, pekerjaan servis, foto barang/mesin, dokumen, keuangan, dan monitoring VPS. **Data pelanggan, tiket servis, dan foto yang dijawab TosBot diambil dari Dashboard melalui API lokal dengan akses baca saja**, sehingga bot tidak perlu menebak informasi tersebut.
 
-> **Status:** README ini menjelaskan source **v1.13.1/v0.3.0**. Fitur integrasi membutuhkan **kedua aplikasi** terpasang dan dihubungkan menggunakan `connect_telegram.sh`. Kode yang sudah di-push ke GitHub tidak otomatis memasang pembaruan pada VPS lain.
+> **Status:** Finance Reporting telah digabungkan ke `main`: filter periode, kategori, jenis, sumber dan pencarian; ekspor Excel/PDF; laporan keuangan natural-language dan PDF Telegram melalui AI NLU. Gunakan commit teruji `226084867fd6cc9571d21fe9e73cfcd4cb747ca8` pada instalasi baru (bukan tag lama `v1.13.1`). Nomor versi internal belum berubah. Fitur integrasi membutuhkan **kedua aplikasi** terpasang dan dihubungkan menggunakan `connect_telegram.sh`. Lihat [panduan Finance Reporting](dashboard/FINANCE_REPORTS.md).
+>
+> **Penting untuk VPS yang sudah dimodifikasi:** `main` adalah baseline publik + hotfix keuangan, bukan salinan lengkap semua modul lokal. Jangan menjalankan installer penuh pada instalasi yang memiliki modul tambahan sebelum audit kompatibilitas dan backup; installer agent mengganti direktori source. Source publik tidak memuat database, kredensial, atau modul tambahan privat.
 
 ## Panduan teknisi (Bahasa Indonesia)
 
@@ -99,12 +102,12 @@ sudo git clone https://github.com/multitek-indo/tosbot-agent.git \
   /home/tosbot/script/ai-agent/tosbot-agent-public
 cd /home/tosbot/script/ai-agent/tosbot-agent-public
 sudo git fetch --tags
-sudo git checkout v1.13.1
+sudo git checkout 226084867fd6cc9571d21fe9e73cfcd4cb747ca8  # Finance hotfix teruji
 cat VERSION                     # 1.13.1
 cat dashboard/VERSION           # 0.3.0
 ```
 
-`git checkout` pada tag menghasilkan **detached HEAD**, dan ini normal untuk deployment versi tetap. Jangan menjalankan `git pull` ketika berada pada tag; gunakan alur upgrade di bawah.
+`git checkout` pada commit atau tag menghasilkan **detached HEAD**, dan ini normal untuk deployment versi tetap. Jangan menjalankan `git pull` ketika berada pada detached HEAD; gunakan alur upgrade di bawah.
 
 ### B. Instal TosBot Telegram
 
@@ -167,7 +170,7 @@ Di clone Git yang sudah ada, periksa perubahan lokal **sebelum** beralih versi. 
 cd /home/tosbot/script/ai-agent/tosbot-agent-public
 sudo git status --short
 sudo git fetch origin --tags
-sudo git checkout v1.13.1
+sudo git checkout 226084867fd6cc9571d21fe9e73cfcd4cb747ca8  # Finance hotfix teruji
 sudo bash install.sh
 sudo bash dashboard/install.sh
 sudo bash /opt/tosbot-dashboard/scripts/connect_telegram.sh
