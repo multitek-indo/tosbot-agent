@@ -87,6 +87,7 @@ class BusinessBridge:
         text=(text or '').strip()
         low=text.casefold()
         if not text or is_finance_control(text):return None
+        if re.search(r'\b(?:piutang|tagihan|jatuh tempo|pelunasan|pembayaran invoice|invoice.*(?:lunas|dibayar|bayar))\b',low):return None
         # Ignore writes, administrative commands, and normal document creation.
         if re.match(r'(?i)^\s*(?:/sh|/sudo|/auth|sudo|apt|bash|sh|systemctl|rm|dd|chmod|chown|reboot|shutdown|buat(?:kan)?|tambah|catat|ubah|edit|hapus|restart)\b',text):
             return None
@@ -212,6 +213,27 @@ class BusinessBridge:
         sync=r.get('snapshot') or {}
         stale='\n⚠️ Data transaksi Telegram belum disinkronkan.' if not sync.get('available') else (f"\n⚠️ Snapshot Telegram {int(sync['age_seconds'])//60} menit lalu." if (sync.get('age_seconds') or 0)>300 else '')
         return BusinessAnswer(f"💰 Keuangan {name}:\nPemasukan: {self.rupiah(r['income'])}\nPengeluaran: {self.rupiah(r['expense'])}\nSelisih: {self.rupiah(r['difference'])}\nJumlah transaksi: {r['count']}\nSumber: Dashboard + salinan TosBot (bukan saldo rekening)."+stale)
+
+    def receivables(self,d):
+        q=d.get('q') or ''
+        status=d.get('status') or 'all'
+        if not isinstance(q,str) or len(q)>200 or status not in ('all','untracked','unpaid','partial','paid','overdue','review','outstanding'):
+            return 'Filter piutang tidak valid. Sebutkan pelanggan atau status invoice.'
+        try:
+            r=self.get('receivables',{'q':q,'status':status,'limit':15})
+            lines=['📋 Piutang invoice (hasil filter)',f"Piutang terlacak: {self.rupiah(r['outstanding'])}",f"Sudah dibayar: {self.rupiah(r['paid'])}",
+                f"Lewat jatuh tempo: {self.rupiah(r['overdue'])}",f"Invoice cocok: {r['count']} | Terlacak: {r['tracked_count']} | Belum diverifikasi: {r['untracked_count']}"]
+            for x in r['rows']:
+                label=self.rupiah(x['remaining']) if x['remaining'] is not None else 'belum diketahui'
+                lines.append(f"{x['number']} — {x['customer']} | Sisa: {label} | Jatuh tempo: {x['due_date'] or 'belum ditetapkan'}")
+            if r['count']>len(r['rows']):lines.append('Daftar dipotong; jumlah mencakup seluruh hasil filter.')
+            sync=r['snapshot']
+            if not sync.get('available') or (sync.get('age_seconds') or 0)>300:lines.append('⚠️ Snapshot Telegram belum tersedia atau tidak terbaru.')
+            if r.get('review_count') or r.get('missing_tracked_count'):lines.append('⚠️ Ada invoice yang perlu pemeriksaan sumber.')
+            lines.append('Invoice belum diverifikasi tidak dianggap sebagai piutang. Kelola pembayaran di Dashboard.')
+            return '\n'.join(lines)
+        except (httpx.HTTPError,ValueError,TypeError,KeyError,ConnectionError,OSError):
+            return '⚠️ Data piutang belum dapat dibaca dari Dashboard. Saya tidak akan menebak angka.'
 
     def _documents_answer(self):
         r=self.get('documents')

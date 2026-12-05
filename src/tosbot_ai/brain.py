@@ -194,6 +194,7 @@ def dispatch(update,engine,text,s):
     if len(text)>3000:return 'Pesan terlalu panjang untuk AI Brain (maksimal 3000 karakter).',None
     if protected(text):return 'Pesan terindikasi sensitif; tidak diteruskan ke AI Brain. Gunakan alur lokal yang sesuai tanpa menuliskan kredensial.',None
 
+    if re.search(r'\b(?:piutang|tagihan|jatuh tempo|pelunasan|pembayaran invoice|invoice.*(?:lunas|dibayar|bayar))\b',low):return engine.handle(text)
     # TOSBOT_FINANCE_AI_ROUTING
     # Domain routing only. AI NLU still determines the actual
     # action, dates, filters and requested output format.

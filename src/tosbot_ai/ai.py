@@ -13,7 +13,7 @@ ACTIONS={
     'server_status','server_disk','server_memory','server_service_status','server_service_restart',
     'server_directory_list','server_directory_count','server_directory_tree',
     'server_ping','server_directory_cd','server_directory_mkdir',
-    'finance_add','finance_report','reminder_add','reminder_list',
+    'finance_add','finance_report','receivables_report','reminder_add','reminder_list',
     'document_create','document_update','document_preview','document_confirm','document_cancel',
     'help','chat','clarify'
 }
@@ -61,7 +61,7 @@ Pilihan action (tepat satu action paling relevan):
  server_status | server_disk | server_memory | server_service_status | server_service_restart
  server_directory_list | server_directory_count | server_directory_tree
  server_ping | server_directory_cd | server_directory_mkdir
- finance_add | finance_report | reminder_add | reminder_list
+ finance_add | finance_report | receivables_report | reminder_add | reminder_list
  document_create | document_update | document_preview | document_confirm | document_cancel
  help | chat | clarify
 
@@ -110,6 +110,7 @@ Aturan:
   Permintaan lanjutan "jadikan PDF" setelah laporan keuangan mempertahankan periode/filter sebelumnya.
   PDF laporan keuangan hanya-baca dan tidak perlu konfirmasi invoice, bahkan jika draft invoice aktif.
   Jika diminta rincian lengkap, detail:true. Jika hanya jumlah/ringkasan, detail:false.
+- Untuk pertanyaan piutang, invoice belum lunas, pembayaran invoice, atau jatuh tempo gunakan receivables_report (hanya baca). data={q: nama pelanggan atau nomor invoice atau '', status:'all'|'untracked'|'unpaid'|'partial'|'paid'|'overdue'|'review'}. Bila meminta semua invoice belum lunas, gunakan status:'outstanding' (mencakup belum lunas dan sebagian dibayar). Jangan menganggap invoice lama belum lunas bila status belum diverifikasi. Pencatatan pembayaran invoice dilakukan dari menu dokumen Dashboard; jangan arahkan ke finance_add karena bisa menggandakan pemasukan. Jika user meminta mencatat pembayaran invoice gunakan clarify dengan arahan Dashboard. Jangan menebak pelanggan, status atau nilai.
 - 'ingatkan besok jam 9 bayar listrik' -> reminder_add, title='bayar listrik',
   due='YYYY-MM-DDTHH:MM:SS' waktu Asia/Jakarta dari now; jika tidak ada jam, due=null.
 - 'buat invoice PT ABC' -> document_create, doc_type='invoice', customer='PT ABC'.
