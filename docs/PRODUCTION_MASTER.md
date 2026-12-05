@@ -1,4 +1,4 @@
-# Production master candidate — active runtime only
+# Production Master — active runtime source
 
 Source intake 2026-12-05: 64 manifest entries verified by SHA-256.
 Included: private Brain RC5d-r1, Intelligence RC5c-local-r1, guarded local
@@ -11,8 +11,7 @@ model weights, logos, or source intake archives belong in the public repo.
 
 Retain public core security and document memory rather than replacing it with
 older VPS copies. The master is functional integration, not a byte-for-byte
-clone. Review the candidate diff, run existing and master regression tests,
-then exercise a fresh VM before declaring installer parity.
+clone. Source merged to main at 1268dd35d5551cb580c68e27a80c602942c0a171. CI run 47549101834 passed on Python 3.12 and 3.14. Fresh VM acceptance is still required before declaring installer parity.
 
 Fresh Ubuntu VPS only:
 1. Provision a trusted local copy of multilingual-e5-small with the three
@@ -37,4 +36,4 @@ Fresh Ubuntu VPS only:
    dashboard exports, and unauthorized/group access. Restore production data
    separately only if migrating; use distinct bot tokens for concurrent VPS.
 
-This is a candidate until CI and fresh-install acceptance are recorded.
+The canonical active source is merged. The unified installer remains a candidate until fresh-install acceptance with the verified ONNX model and private configuration is recorded. Older release tags do not include this source.

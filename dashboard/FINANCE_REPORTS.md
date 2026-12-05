@@ -16,12 +16,11 @@ Snapshot yang tidak tersedia ditandai; snapshot berusia >5 menit diberi peringat
 Sumber tetap dashboard + snapshot Telegram, bukan saldo rekening.
 
 Instalasi baru: clone repository dan checkout commit teruji
-`226084867fd6cc9571d21fe9e73cfcd4cb747ca8`, jalankan installer agent dan dashboard sesuai README,
+`1268dd35d5551cb580c68e27a80c602942c0a171`, jalankan installer agent dan dashboard sesuai README,
 lalu hubungkan melalui connect_telegram.sh. Tag v1.13.1 dan dashboard-v0.3.0
 yang lama belum menyertakan fitur finance baru. Tidak ada migrasi database.
 CI lulus pada Python 3.12 dan 3.14 (run 47543638664).
 
 Upgrade VPS dengan modifikasi lokal: backup dan audit perbedaan dahulu;
-jangan menimpa seluruh direktori agent. Modul khusus yang tidak ada di repo
-publik tidak ikut tersedia dalam instalasi ini. Data produksi, API key,
+jangan menimpa seluruh direktori agent. Master source kini mencakup komponen aktif Brain, Intelligence, OCR dan Semantic; installer lengkap dan model terverifikasi diperlukan untuk fungsi indeks. Lihat ../docs/PRODUCTION_MASTER.md. Data produksi, API key,
 token, dan konfigurasi pribadi tidak boleh dimasukkan ke repo publik.
