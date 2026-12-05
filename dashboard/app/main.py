@@ -29,6 +29,7 @@ from PIL import Image, UnidentifiedImageError, ImageOps
 
 from . import storage as st
 from . import finance_reports as fr
+from . import receivables as ar
 from vendor.tosbot_documents import make_pdf, valid_item, total
 
 BASE = Path(__file__).resolve().parent
@@ -146,6 +147,7 @@ class DocumentCreate(BaseModel):
     payment_type: str = Field(default='Transfer', max_length=60)
     po_number: str = Field(default='', max_length=80)
     discount: int = Field(default=0, ge=0, le=10**13)
+    due_date: str = Field(default='',max_length=10)
     items: list[DocumentItem] = Field(min_length=1, max_length=30)
     @field_validator('kind')
     @classmethod
@@ -329,7 +331,7 @@ def update_job(jid:int,data:JobUpdate,session=Depends(csrf)):
 
 @app.get('/api/finance')
 def finances(session=Depends(require_session)):
-    own=data_rows('SELECT *,? source FROM finances ORDER BY ts DESC LIMIT 500',('dashboard',))
+    own=data_rows('SELECT *,? source FROM finances WHERE id NOT IN (SELECT finance_id FROM finance_voids) ORDER BY ts DESC LIMIT 500',('dashboard',))
     imported=imported_rows('finance',500)
     for r in imported:r['source']='telegram'
     return sorted(own+imported,key=lambda x:int(x['ts']),reverse=True)[:500]
@@ -399,6 +401,8 @@ def correct_money(fid:int,data:MoneyCorrection,session=Depends(csrf)):
         con.execute('BEGIN IMMEDIATE')
         row=con.execute('SELECT id,kind,amount,category,note,ts FROM finances WHERE id=?',(fid,)).fetchone()
         if not row:raise HTTPException(404,'Transaksi Dashboard tidak ditemukan.')
+        if con.execute("SELECT 1 FROM invoice_payments WHERE finance_source='dashboard' AND finance_id=? AND voided_at IS NULL",(fid,)).fetchone() or con.execute('SELECT 1 FROM finance_voids WHERE finance_id=?',(fid,)).fetchone():
+            raise HTTPException(409,'Transaksi terkait invoice atau dibatalkan. Kelola dari menu dokumen.')
         before=dict(row)
         if any(data.expected.get(k)!=before[k] for k in ('kind','amount','category','note','ts')):
             raise HTTPException(409,'Transaksi telah berubah. Segarkan laporan sebelum koreksi.')
@@ -414,7 +418,11 @@ def correct_money(fid:int,data:MoneyCorrection,session=Depends(csrf)):
 
 def all_documents():
     own=data_rows('SELECT id,kind,number,customer,attention,total,filename,created_at FROM web_documents ORDER BY created_at DESC,id DESC')
-    for r in own:r['source']='dashboard';r['download']=f'/api/documents/web/{r["id"]}/download'
+    with st.db() as con:
+        converted={r['offer_id']:r['invoice_id'] for r in con.execute('SELECT * FROM offer_conversions')}
+    for r in own:
+        r['source']='dashboard';r['download']=f'/api/documents/web/{r["id"]}/download'
+        r['converted_invoice_id']=converted.get(r['id'])
     con=st.imported()
     try:
         imported=[dict(r) for r in con.execute('SELECT * FROM documents ORDER BY created_at DESC,id DESC')] if con is not None else []
@@ -457,6 +465,11 @@ def document_settings(session=Depends(require_session)):
 
 @app.post('/api/documents')
 def create_document(data:DocumentCreate,session=Depends(csrf)):
+    return issue_document(data,session)
+
+
+def issue_document(data,session,offer_id=None):
+    due=ar.day(data.due_date,True)
     items=[valid_item(x.model_dump()) for x in data.items]
     if any(i is None for i in items):raise HTTPException(400,'Item tidak valid')
     profile=document_settings(session)
@@ -471,6 +484,10 @@ def create_document(data:DocumentCreate,session=Depends(csrf)):
     with st.db() as con:
         # Serial reservation is atomic across concurrent dashboard requests.
         con.execute('BEGIN IMMEDIATE')
+        if offer_id is not None:
+            existing=con.execute('SELECT w.id,w.number,w.total FROM offer_conversions c JOIN web_documents w ON w.id=c.invoice_id WHERE c.offer_id=?',(offer_id,)).fetchone()
+            if existing:
+                return {**dict(existing),'download':f'/api/documents/web/{existing["id"]}/download','replayed':True}
         # Reserve sequential number in our own namespace, never collide with bot numbers.
         prefix='WEB-INV' if data.kind=='invoice' else 'WEB-PEN'
         seq=con.execute('SELECT COUNT(*) n FROM web_documents WHERE kind=? AND created_at>=?',(data.kind,int(datetime(now.year,1,1,tzinfo=TIMEZONE).timestamp()))).fetchone()['n']+1
@@ -483,7 +500,12 @@ def create_document(data:DocumentCreate,session=Depends(csrf)):
             os.chmod(out,0o600)
             cur=con.execute('INSERT INTO web_documents(kind,number,customer,attention,total,items_json,filename,created_at) VALUES(?,?,?,?,?,?,?,?)',
                             (data.kind,number,data.customer,data.attention,total(raw),json.dumps(items,ensure_ascii=False),filename,int(time.time())))
-            st.event(con,'document_created',cur.lastrowid)
+            docid=cur.lastrowid
+            if data.kind=='invoice':
+                ar.enroll(con,'dashboard',docid,ar.Enrollment(opening_paid=0,due_date=due),session['name'])
+            if offer_id is not None:
+                con.execute('INSERT INTO offer_conversions VALUES(?,?)',(offer_id,docid))
+            st.event(con,'document_created',docid,session['name'])
         except FileNotFoundError as exc:
             out.unlink(missing_ok=True)
             raise HTTPException(409,'Aset privat logo/tanda tangan belum lengkap untuk template PDF. Periksa konfigurasi dashboard.') from exc
@@ -491,6 +513,76 @@ def create_document(data:DocumentCreate,session=Depends(csrf)):
             out.unlink(missing_ok=True)
             raise
     return {'id':cur.lastrowid,'number':number,'total':total(raw),'download':f'/api/documents/web/{cur.lastrowid}/download'}
+
+
+class OfferConversion(BaseModel):
+    po_number: str = Field(default='',max_length=80)
+    payment_type: str = Field(default='Transfer',max_length=60)
+    due_date: str = Field(default='',max_length=10)
+
+
+def offer_data(offer_id):
+    with st.db() as con:
+        row=con.execute("SELECT id,number,customer,attention,total,items_json FROM web_documents WHERE id=? AND kind='offer'",(offer_id,)).fetchone()
+    if not row:raise HTTPException(404,'Penawaran Dashboard tidak ditemukan.')
+    r=dict(row)
+    try:
+        items=json.loads(r.pop('items_json'))
+        if not isinstance(items,list) or not items:raise ValueError()
+        items=[valid_item(x) for x in items]
+        if any(x is None for x in items):raise ValueError()
+        discount=sum(x['qty']*x['price'] for x in items)-r['total']
+        if discount<0 or discount>10**13:raise ValueError()
+    except (ValueError,TypeError,KeyError):
+        raise HTTPException(409,'Rincian penawaran tidak konsisten. Buat invoice secara manual setelah memeriksa PDF.')
+    return {**r,'items':items,'discount':discount}
+
+
+@app.get('/api/documents/web/{offer_id}/conversion-preview')
+def conversion_preview(offer_id:int,session=Depends(require_session)):
+    return offer_data(offer_id)
+
+
+@app.post('/api/documents/web/{offer_id}/convert')
+def convert_offer(offer_id:int,data:OfferConversion,session=Depends(csrf)):
+    r=offer_data(offer_id)
+    invoice=DocumentCreate(kind='invoice',customer=r['customer'],attention=r['attention'],
+        items=r['items'],discount=r['discount'],po_number=data.po_number,payment_type=data.payment_type,due_date=data.due_date)
+    return issue_document(invoice,session,offer_id)
+
+
+@app.get('/api/receivables')
+def receivables(q:str='',status:str='all',limit:int=100,offset:int=0,session=Depends(require_session)):
+    return ar.report(all_documents(),snapshot_status(),q,status,limit,offset)
+
+
+@app.post('/api/receivables/{source}/{doc_id}/track')
+def track_invoice(source:str,doc_id:int,data:ar.Enrollment,session=Depends(csrf)):
+    with st.db() as con:
+        con.execute('BEGIN IMMEDIATE')
+        return ar.enroll(con,source,doc_id,data,session['name'])
+
+
+@app.get('/api/receivables/{source}/{doc_id}/payments')
+def payment_history(source:str,doc_id:int,session=Depends(require_session)):
+    with st.db() as con:
+        a=ar._account(con,source,doc_id)
+        return {'opening_paid':a['opening_paid'],'payments':[dict(r) for r in con.execute(
+            'SELECT id,amount,ts,finance_source,finance_id,new_cash,note,voided_at,void_reason FROM invoice_payments WHERE account_id=? ORDER BY id DESC',(a['id'],))]}
+
+
+@app.post('/api/receivables/{source}/{doc_id}/payments')
+def record_payment(source:str,doc_id:int,data:ar.Payment,session=Depends(csrf)):
+    with st.db() as con:
+        con.execute('BEGIN IMMEDIATE')
+        return ar.pay(con,source,doc_id,data,session['name'])
+
+
+@app.post('/api/receivables/payments/{pid}/void')
+def void_payment(pid:int,data:ar.VoidPayment,session=Depends(csrf)):
+    with st.db() as con:
+        con.execute('BEGIN IMMEDIATE')
+        return ar.void(con,pid,data.reason,session['name'])
 
 
 @app.get('/api/documents/{source}/{docid}/download')
@@ -875,6 +967,11 @@ def bridge_finance(f=Depends(fr.filters),limit:int=100,offset:int=0,_=Depends(re
 @app.get('/api/bridge/finance/pdf')
 def bridge_finance_pdf(f=Depends(fr.filters),detail:bool=False,_=Depends(require_bridge)):
     return _finance_download(fr.read_report(f),'pdf',detail)
+
+
+@app.get('/api/bridge/receivables')
+def bridge_receivables(q:str='',status:str='all',limit:int=15,_=Depends(require_bridge)):
+    return ar.report(all_documents(),snapshot_status(),q,status,limit)
 
 
 @app.get('/api/bridge/documents')
