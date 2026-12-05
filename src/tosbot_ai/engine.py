@@ -9,6 +9,7 @@ from .ai import AI
 from .finance_reports import run_report, report_params, finance_pdf_followup, freeze_report
 from .finance_confirmation import prepare_finance, handle_finance_control
 from .daily_briefing import READ, is_briefing_request, read_briefing
+from . import reminder_manager as reminders
 from .config import Settings
 from .documents import currency,make_pdf,total,valid_item
 from .server import disk,memory,service_status,restart_service,status,validate_service
@@ -305,28 +306,10 @@ class Engine:
                 'Catatan: ini hanya transaksi yang dicatat di TosBot, bukan saldo rekening.')
 
     def _reminder_add(self,d:dict)->str:
-        title=str(d.get('title') or '').strip()[:250]
-        if not title:return 'Apa yang ingin saya ingatkan?'
-        raw=str(d.get('due') or '').strip()
-        if not raw:return 'Jam berapa pengingatnya? Contoh: besok jam 09.00.'
-        try:
-            due=datetime.fromisoformat(raw.replace('Z','+00:00'))
-            if due.tzinfo is None:due=due.replace(tzinfo=self.s.tz)
-            due=due.astimezone(self.s.tz)
-        except ValueError:return 'Tanggal atau jam kurang jelas. Contoh: 16 November 2026 jam 09.00.'
-        if due.timestamp()<time.time()+15:return 'Waktu pengingat sudah lewat. Pilih tanggal dan jam ke depan.'
-        if due.timestamp()>time.time()+10*365*86400:return 'Tanggal pengingat terlalu jauh.'
-        id=self.db.add_reminder(self.s.owner_id,title,int(due.timestamp()))
-        return f'⏰ Pengingat #{id} tersimpan:\n{title}\n{self._local_date(due)}'
+        return reminders.add(self,d)
 
     def _reminder_list(self)->str:
-        rows=self.db.list_reminders(self.s.owner_id)
-        if not rows:return 'Belum ada pengingat aktif.'
-        lines=['⏰ Pengingat aktif:']
-        for r in rows:
-            date=datetime.fromtimestamp(r['due'],self.s.tz)
-            lines.append(f"#{r['id']} {self._local_date(date)} — {r['title']}")
-        return '\n'.join(lines)
+        return reminders.list_active(self.db,self.s.owner_id,self.s.tz)
 
     @staticmethod
     def _fix_recipient(text: str, parsed: dict, draft: dict | None) -> dict:
@@ -547,6 +530,7 @@ class Engine:
         if len(text)>4000:return 'Pesan terlalu panjang (maksimal 4000 karakter).',None
         finance_control=handle_finance_control(self,text)
         if finance_control is not None:return finance_control,None
+        if text.casefold() in reminders.LIST:return self._reminder_list(),None
         if text.casefold() in READ:
             return read_briefing(self.db,self.s.owner_id,self.business_bridge,datetime.now(self.s.tz)),None
         # A PDF conversion of an explicitly referenced financial report must
@@ -626,7 +610,7 @@ class Engine:
         fresh_doc = is_new_document_request(text)
         # Explicit finance requests must reach the existing AI NLU, even during invoice drafts.
         finance_context=bool(re.search(r'\b(?:keuangan|pemasukan|pengeluaran|arus kas|laporan kas|saldo|piutang|tagihan|jatuh tempo|pelunasan|pembayaran invoice|invoice.*(?:lunas|dibayar|bayar))\b',low))
-        finance_context=finance_context or is_briefing_request(text)
+        finance_context=finance_context or is_briefing_request(text) or reminders.is_reminder_request(text)
         if draft and not fresh_doc and not finance_context:
             header_fields = {}
             if draft.get('type') == 'invoice':

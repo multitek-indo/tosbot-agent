@@ -12,6 +12,7 @@ from .terminal import Terminal, TrustedGroupTerminal
 from .group import GroupAssistant
 from .business_bridge import BusinessBridge
 from .finance_confirmation import FinancePreview, handle_finance_control
+from . import reminder_manager as reminders
 from .daily_briefing import control as briefing_control, tick as briefing_tick, is_schedule_control
 from types import SimpleNamespace
 import re
@@ -74,6 +75,8 @@ def _say_finance_aware(tg,chat_id,reply,**kwargs):
         kwargs['reply_markup']={'inline_keyboard':[[
             {'text':'✅ Simpan','callback_data':'fin:save:'+reply.code},
             {'text':'❌ Batal','callback_data':'fin:cancel:'+reply.code}]]}
+    elif isinstance(reply,reminders.ReminderMessage):
+        kwargs['reply_markup']={'inline_keyboard':reply.keyboard}
     tg.say(chat_id,str(reply),**kwargs)
 
 
@@ -86,11 +89,12 @@ def _finance_callback(update,tg,engine,s,db=None,bot_user_id=0):
         try:tg.call('answerCallbackQuery',{'callback_query_id':cid,'text':text[:180]})
         except Exception:log.warning('callback acknowledgement failed')
     data=cb.get('data')
+    reminder=isinstance(data,str) and data.startswith('rem:')
     m=re.fullmatch(r'fin:(save|cancel):([0-9a-f]{8})',data) if isinstance(data,str) else None
     msg=cb.get('message') or {}
     chat=msg.get('chat') or {};user=cb.get('from') or {};chat_id=chat.get('id')
     sender=msg.get('from') or {}
-    if not m or not isinstance(chat_id,int) or not isinstance(user.get('id'),int) or user.get('is_bot') or sender.get('is_bot') is not True or (bot_user_id and sender.get('id')!=bot_user_id):
+    if (not m and not reminder) or not isinstance(chat_id,int) or not isinstance(user.get('id'),int) or user.get('is_bot') or sender.get('is_bot') is not True or (bot_user_id and sender.get('id')!=bot_user_id):
         ack('Tombol tidak berlaku.');return
     private=chat.get('type')=='private' and chat_id==s.owner_id==user['id']
     group=(chat.get('type') in ('group','supergroup') and getattr(s,'groups_enabled',False)
@@ -100,18 +104,21 @@ def _finance_callback(update,tg,engine,s,db=None,bot_user_id=0):
     try:
         scoped=SimpleNamespace(db=engine.db if private else db,s=SimpleNamespace(owner_id=chat_id))
         if scoped.db is None:raise RuntimeError('store unavailable')
-        command='/konfirmasiuang ' if m[1]=='save' else '/bataluang '
-        reply=handle_finance_control(scoped,command+m[2])
+        if reminder:
+            reply=reminders.act(scoped.db,chat_id,s.tz,data)
+        else:
+            command='/konfirmasiuang ' if m[1]=='save' else '/bataluang '
+            reply=handle_finance_control(scoped,command+m[2])
     except Exception:
         log.warning('finance callback failed')
         ack('Belum dapat diproses. Coba lagi.');return
-    ack('Diproses. Lihat hasil transaksi.')
+    ack('Diproses. Lihat hasil pengingat.' if reminder else 'Diproses. Lihat hasil transaksi.')
     try:
         tg.call('editMessageText',{'chat_id':chat_id,'message_id':msg['message_id'],'text':reply,
-                                  'reply_markup':{'inline_keyboard':[]}})
+                                  'reply_markup':{'inline_keyboard':reply.keyboard if isinstance(reply,reminders.ReminderMessage) else []}})
     except Exception:
         # Commit may already have succeeded: never create another transaction.
-        try:tg.say(chat_id,reply,message_thread_id=msg.get('message_thread_id'))
+        try:_say_finance_aware(tg,chat_id,reply,message_thread_id=msg.get('message_thread_id'))
         except Exception:log.warning('finance receipt delivery failed')
 
 
@@ -383,13 +390,7 @@ def run():
             for group_id,(group_terminal,_) in trusted_routers.items():
                 for line in group_terminal.finished_jobs():
                     tg.say(group_id,line)
-            for r in db.due_reminders():
-                try:
-                    when=datetime.fromtimestamp(r['due'],s.tz).strftime('%d/%m/%Y %H:%M WIB')
-                    tg.say(r['owner'],f"⏰ Pengingat TosBot:\n{r['title']}\nWaktu: {when}")
-                    db.mark_sent(r['id'])
-                except Exception:
-                    log.error('reminder delivery failed (details suppressed)')
+            reminders.deliver_due(db,tg,s.tz)
             briefing_tick(db,s.owner_id,business_bridge,tg,datetime.now(s.tz))
             updates=tg.poll(offset)
             for update in updates:

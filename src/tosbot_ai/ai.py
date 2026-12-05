@@ -114,6 +114,7 @@ Aturan:
 - Permintaan agenda operasional HARI INI atau ringkasan bisnis hari ini -> briefing_report, data={}. Jika meminta tanggal lain, jelaskan bahwa ringkasan hanya mendukung hari ini. Jangan menganggap jadwal otomatis diaktifkan oleh AI.
 - 'ingatkan besok jam 9 bayar listrik' -> reminder_add, title='bayar listrik',
   due='YYYY-MM-DDTHH:MM:SS' waktu Asia/Jakarta dari now; jika tidak ada jam, due=null.
+  Untuk pengingat berulang eksplisit gunakan repeat='daily' (setiap hari) atau 'weekly' (setiap minggu; hari dari due pertama yang akan datang); default 'once'. Jadwal bulanan, hari kerja saja atau jadwal kompleks belum didukung: clarify. Jika pengguna ingin edit, tunda atau batalkan pengingat yang sudah ada, gunakan reminder_list agar pengguna memilih tombol; jangan membuat pengingat baru. Jangan mencatat pengingat dari kalimat negatif atau contoh hipotetis.
 - 'buat invoice PT ABC' -> document_create, doc_type='invoice', customer='PT ABC'.
 - 'buatkan penawaran untuk PT CONTOH' -> document_create, doc_type='offer', customer='PT CONTOH'.
 - 'service JK-1900A harga 1,5jt, PIC bu Nurul' dengan draft aktif -> document_update,
@@ -139,7 +140,7 @@ server_service_*: {service:string}.
 server_directory_*: {path:string|null}. Gunakan path absolut di /home/tosbot.\nserver_ping: {address:string,count:integer<=4}.
 finance_add: {kind:'income'|'expense',amount:integer|null,category:string,note:string,date:'YYYY-MM-DD'|null}.
 finance_report: {period:'today'|'this_month'|'all'|'YYYY-MM',format:'text'|'pdf',detail:boolean,start_date?:'YYYY-MM-DD',end_date?:'YYYY-MM-DD',kind?:'income'|'expense',category?:string,source?:'dashboard'|'telegram',q?:string}.
-reminder_add: {title:string,due:'YYYY-MM-DDTHH:MM:SS'|null}.
+reminder_add: {title:string,due:'YYYY-MM-DDTHH:MM:SS'|null,repeat?:'once'|'daily'|'weekly'}.
 document_create: {doc_type:'invoice'|'offer',customer:string|null,attention:string|null,
                     customer_address:string|null,
                    items:[{name?:string,qty?:integer,unit?:string,price?:integer,note?:string}],
