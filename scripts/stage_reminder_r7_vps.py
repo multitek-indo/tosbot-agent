@@ -26,6 +26,15 @@ def main():
     for n,replacements in edits.items():
         p=agent/n;s=p.read_text()
         for old,new in replacements:
+            # Installed RC5D predates canonical document reuse/normalization.
+            # Preserve that variant; hash gate above pins the actual R4 source.
+            if n=='engine.py' and old=='        reuse = reuse_request(text)' and old not in s:
+                if 'reuse_request(' in s:raise RuntimeError('Unexpected reuse variant')
+                continue
+            if n=='engine.py' and old=='        text=normalize_create(text)\n        fresh_doc = is_new_document_request(text)' and old not in s:
+                if 'normalize_create(' in s:raise RuntimeError('Unexpected normalization variant')
+                old='        fresh_doc = is_new_document_request(text)'
+                new='        fresh_doc = not reminder_context and is_new_document_request(text)'
             if s.count(old)!=1:raise RuntimeError('Unexpected anchor in '+n+': '+old[:100])
             s=s.replace(old,new,1)
         p.write_text(s)
