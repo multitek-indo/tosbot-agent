@@ -32,3 +32,22 @@ def test_briefing_and_schedule(tmp_path):
         assert 'dinonaktifkan' in control(db,55,'nonaktifkan ringkasan harian')
         assert control(db,55,'apa ringkasan harian?') is None
     finally:db.db.close()
+
+
+def test_subscription_failure_does_not_claim_delivery(tmp_path):
+    import httpx
+    from tosbot_ai.daily_briefing import KEY
+    db=Store(tmp_path/'retry.sqlite')
+    now=datetime(2026,12,6,7,0,tzinfo=TZ)
+    b=Mock();b.token='x'*48;b.get.side_effect=httpx.ConnectError('fixture')
+    tg=Mock()
+    try:
+        control(db,55,'aktifkan ringkasan harian jam 07:00')
+        tick(db,55,b,tg,now)
+        tick(db,55,b,tg,now.replace(minute=1))
+        b.get.assert_called_once()
+        assert not db.get_kv(f'{KEY}:55').get('attempt_day')
+        tick(db,55,b,tg,now.replace(minute=5))
+        assert b.get.call_count==2
+        tg.say.assert_not_called()
+    finally:db.db.close()

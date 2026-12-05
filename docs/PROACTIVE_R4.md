@@ -3,7 +3,7 @@
 Ask "agenda hari ini" or "ringkasan bisnis hari ini" in private owner chat
 or an addressed trusted group. Backend includes active jobs, scheduled visits
 today, overdue visit schedules (not SLA), unscheduled tickets, today's and
-month-to-date cash totals, verified receivables, due dates, unknown invoices,
+current-calendar-month cash totals, verified receivables, due dates, unknown invoices,
 snapshot warnings and pending reminders scoped to the current chat.
 
 Private owner only: "aktifkan ringkasan harian jam 07:00", "status ringkasan
@@ -13,7 +13,6 @@ fetch failures every five minutes within a two-hour window, and makes at most
 one send attempt per local day (ambiguous delivery is not retried). No separate
 timer or new dependency. Downtime and long synchronous requests can delay or
 miss a delivery; manually ask for a briefing. Do not claim exact delivery time.
-The report uses today and month-to-date including records dated later in the
-current month as the existing finance report does; month label is current
-calendar month. Recurring task reminders and automated customer messages are
+The report uses today and the full current calendar month, including records
+dated later in the current month, consistent with the existing finance report. Recurring task reminders and automated customer messages are
 not part of this wave. No root/group permission changes.

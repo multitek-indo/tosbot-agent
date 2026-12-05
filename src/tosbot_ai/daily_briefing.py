@@ -65,6 +65,11 @@ def read_briefing(db,owner,bridge,now):
         return 'Data ringkasan belum dapat dibaca. Saya tidak akan menebak angka.'
 
 
+def is_schedule_control(text):
+    low=' '.join(text.casefold().strip().split())
+    return bool(SUBSCRIBE.fullmatch(low) or low in STOP|STATUS)
+
+
 def control(db,owner,text):
     """Called only after owner-private ACL. No implicit subscription via AI."""
     low=' '.join(text.casefold().strip().split())
