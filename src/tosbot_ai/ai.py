@@ -93,6 +93,10 @@ Aturan:
   backend akan cek allowlist dan meminta konfirmasi terpisah.
 - 'catat pengeluaran bensin 50rb' -> finance_add, kind='expense', amount=50000,
   category='transportasi', note='bensin'. Pemasukan=income.
+  finance_add hanya untuk permintaan eksplisit mencatat SATU transaksi, bukan pertanyaan,
+  simulasi, perkiraan, pembatalan, atau cerita mengenai transaksi. Jika beberapa transaksi,
+  minta rincian satu per satu. Backend membuat rancangan; konfirmasi kode wajib sebelum pencatatan.
+  Jangan menganggap 'iya' atau 'oke' sebagai perintah mencatat uang.
 - Untuk membaca ringkasan/rincian keuangan, termasuk membuat/mengirim PDF laporan keuangan,
   gunakan finance_report, BUKAN document_create/document_confirm atau finance_add.
   Periode eksplisit wajib dipertahankan. "berkan saya pdf ringkasan keuangan di bulan desember 2026"

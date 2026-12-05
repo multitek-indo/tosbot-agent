@@ -6,7 +6,8 @@ from datetime import datetime,timedelta
 from pathlib import Path
 from uuid import uuid4
 from .ai import AI
-from .finance_reports import run_report, report_params, finance_pdf_followup
+from .finance_reports import run_report, report_params, finance_pdf_followup, freeze_report
+from .finance_confirmation import prepare_finance, handle_finance_control
 from .config import Settings
 from .documents import currency,make_pdf,total,valid_item
 from .server import disk,memory,service_status,restart_service,status,validate_service
@@ -27,7 +28,7 @@ HELP='''👋 Halo, saya TosBot. Bisa bantu mengelola VPS dan administrasi usaha.
 
 🖥️ "Cek kapasitas disk sekarang", "RAM VPS piro?", "Status server", "Cek dir script", "Cek status nginx".
 🧰 "Restart nginx" (hanya unit dalam allowlist, perlu konfirmasi khusus).
-💰 "Catat pengeluaran bensin 50 ribu", "Laporan keuangan bulan ini", "Kirim PDF ringkasan keuangan Desember 2026".
+💰 "Catat pengeluaran bensin 50 ribu" (periksa rancangan, lalu /konfirmasiuang KODE), "Laporan keuangan bulan ini", "Kirim PDF ringkasan keuangan Desember 2026".
 ⏰ "Ingatkan besok jam 9 bayar listrik", "Daftar pengingat".
 📄 "Buat invoice untuk PT ABC", "Buat penawaran untuk PT ABC", lanjutkan percakapan sampai pratinjau dan setuju PDF.
 
@@ -543,6 +544,8 @@ class Engine:
         text=text.strip()
         if not text:return 'Kirim pesan teks, ya.',None
         if len(text)>4000:return 'Pesan terlalu panjang (maksimal 4000 karakter).',None
+        finance_control=handle_finance_control(self,text)
+        if finance_control is not None:return finance_control,None
         # A PDF conversion of an explicitly referenced financial report must
         # not finalize an unrelated active invoice or ask the model to guess filters.
         if finance_pdf_followup(text):
@@ -684,8 +687,9 @@ class Engine:
                 parsed=self.flow.interpret(text,draft,history)
             else:
                 parsed=self.ai.understand(text,history,draft)
-            parsed=self._fix_recipient(text,parsed,None if fresh_doc else draft)
-            parsed=improve_document_nlu(text,parsed,None if fresh_doc else draft)
+            if parsed.get('action') not in ('finance_add','finance_report','reminder_add','reminder_list'):
+                parsed=self._fix_recipient(text,parsed,None if fresh_doc else draft)
+                parsed=improve_document_nlu(text,parsed,None if fresh_doc else draft)
             if fresh_doc and parsed.get('action') != 'document_create':
                 return ('Permintaan penawaran baru dipahami, tetapi rincian belum berhasil diekstrak. '
                         'Coba ulangi dengan nama customer, barang, jumlah, dan harga.'), None
@@ -732,9 +736,11 @@ class Engine:
                 answer=(f'⚠️ Restart {name} dapat mengganggu layanan.\n'
                         f'Jika yakin, balas persis: KONFIRMASI RESTART {name}\n'
                         'Berlaku selama 90 detik. Untuk batal, balas "batal restart".')
-        elif action=='finance_add':answer=self._finance_add(d)
+        elif action=='finance_add':answer=prepare_finance(self,d)
         elif action=='finance_report':
             if self.business_bridge is not None and self.business_bridge.token:
+                try:d=freeze_report(d,datetime.now(self.s.tz))
+                except (ValueError,TypeError):return 'Periode atau filter laporan tidak valid.',None
                 answer,attachment=run_report(self.business_bridge,d,self.s.out_dir)
                 if attachment is not None or answer.startswith('📊 Keuangan '):
                     self._set_state('last_finance_report',{'data':dict(d),'saved':int(time.time())})
