@@ -9,6 +9,14 @@ from zoneinfo import ZoneInfo
 import httpx
 
 
+def finance_pdf_followup(text):
+    # Only unambiguous conversion of a named previous finance report;
+    # bare "buat PDF" retains the existing document confirmation workflow.
+    return bool(re.search(r'(?i)\b(?:laporan|ringkasan|rincian)\s+keuangan\s+(?:yang\s+)?(?:tadi|terakhir|sebelumnya)\b',text)
+                and re.search(r'(?i)\bpdf\b',text)
+                and not re.search(r'(?i)\b(?:jangan|bukan|tidak|batal|ganti|ubah|kecuali|hari|bulan|tahun|minggu)\b|\d',text))
+
+
 def report_params(d):
     period=d.get('period') or 'this_month'
     if not isinstance(period,str):

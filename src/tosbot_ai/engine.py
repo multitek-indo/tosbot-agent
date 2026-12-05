@@ -6,7 +6,7 @@ from datetime import datetime,timedelta
 from pathlib import Path
 from uuid import uuid4
 from .ai import AI
-from .finance_reports import run_report, report_params
+from .finance_reports import run_report, report_params, finance_pdf_followup
 from .config import Settings
 from .documents import currency,make_pdf,total,valid_item
 from .server import disk,memory,service_status,restart_service,status,validate_service
@@ -267,8 +267,9 @@ class Engine:
         amount=d.get('amount')
         if kind not in ('income','expense'):
             return 'Ini pemasukan atau pengeluaran?'
-        try:amount=int(amount)
-        except (TypeError,ValueError):return 'Nominalnya berapa rupiah? Contoh: 150000 atau 150 ribu.'
+        if type(amount) is not int and not (isinstance(amount,str) and re.fullmatch(r'[0-9]{1,13}',amount)):
+            return 'Nominalnya harus bilangan rupiah bulat. Contoh: 150000 atau 150 ribu.'
+        amount=int(amount)
         if not 0<amount<=10**12:return 'Nominal harus lebih besar dari nol dan masuk akal.'
         category=str(d.get('category') or 'lainnya').strip()[:70]
         note=str(d.get('note') or category).strip()[:400]
@@ -542,6 +543,15 @@ class Engine:
         text=text.strip()
         if not text:return 'Kirim pesan teks, ya.',None
         if len(text)>4000:return 'Pesan terlalu panjang (maksimal 4000 karakter).',None
+        # A PDF conversion of an explicitly referenced financial report must
+        # not finalize an unrelated active invoice or ask the model to guess filters.
+        if finance_pdf_followup(text):
+            last=self._get_state('last_finance_report')
+            if not last or time.time()-last.get('saved',0)>3600:
+                return 'Sebutkan periode dan filter laporan keuangan yang ingin dibuat PDF.',None
+            if self.business_bridge is None or not self.business_bridge.token:
+                return 'PDF laporan keuangan membutuhkan integrasi Dashboard aktif.',None
+            return run_report(self.business_bridge,{**last['data'],'format':'pdf'},self.s.out_dir)
         quick=self._quick(text)
         if quick is not None:return quick,None
         # Finite tools run locally; no model can fabricate tool success.
@@ -609,7 +619,7 @@ class Engine:
         text=normalize_create(text)
         fresh_doc = is_new_document_request(text)
         # Explicit finance requests must reach the existing AI NLU, even during invoice drafts.
-        finance_context=bool(re.search(r'\b(?:keuangan|pemasukan|pengeluaran|arus kas|laporan kas)\b',low))
+        finance_context=bool(re.search(r'\b(?:keuangan|pemasukan|pengeluaran|arus kas|laporan kas|saldo)\b',low))
         if draft and not fresh_doc and not finance_context:
             header_fields = {}
             if draft.get('type') == 'invoice':
@@ -726,6 +736,8 @@ class Engine:
         elif action=='finance_report':
             if self.business_bridge is not None and self.business_bridge.token:
                 answer,attachment=run_report(self.business_bridge,d,self.s.out_dir)
+                if attachment is not None or answer.startswith('📊 Keuangan '):
+                    self._set_state('last_finance_report',{'data':dict(d),'saved':int(time.time())})
             else:
                 try:
                     params,fmt,detail=report_params(d)

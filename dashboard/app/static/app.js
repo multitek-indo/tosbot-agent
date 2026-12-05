@@ -33,7 +33,7 @@ async function showJobs(){
 
 async function showDocuments(){const [docs,profile]=await Promise.all([api('/documents'),api('/document-settings')]);S.documents=docs;const warning=profile.missing.length?`<div class="source-note"><b>Profil dokumen belum lengkap:</b> ${profile.missing.map(esc).join(', ')}. Lengkapi <code>/etc/tosbot-dashboard/dashboard.env</code> dan aset logo/tanda tangan sebelum membuat PDF.</div>`:'';$('#view').innerHTML=pageHeader('ADMINISTRASI BISNIS','Penawaran & invoice','Dokumen web dibuat dengan mesin PDF TosBot v1.12.1.',`<button class="btn-primary" data-action="newdocument">+ Buat dokumen</button>`)+warning+`<div class="source-note"><b>Dokumen dari Telegram:</b> ditampilkan sebagai salinan read-only. Dokumen baru lewat web disimpan terpisah; belum otomatis muncul di chat TosBot.</div>`+table(['Nomor','Pelanggan','Jenis','Tanggal','Nilai','Sumber','PDF'],S.documents.map(d=>`<tr><td class="primary">${esc(d.number)}</td><td>${esc(d.customer)}</td><td>${d.kind==='invoice'?'Invoice':'Penawaran'}</td><td>${ts(d.created_at)}</td><td class="primary">${idr(d.total)}</td><td><span class="badge-source">${d.source==='telegram'?'Telegram':'Dashboard'}</span></td><td><a class="mini-btn" href="${esc(d.download)}" download>Unduh PDF</a></td></tr>`))}
 const financeState={filters:{},offset:0,request:0,limit:100,rows:[]};
-const jakartaDate=seconds=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Jakarta',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(seconds*1000));
+const jakartaDate=seconds=>{const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Jakarta',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(seconds*1000)).map(x=>[x.type,x.value]));return p.year+'-'+p.month+'-'+p.day};
 function financeParams(extra={}){return new URLSearchParams({...financeState.filters,...extra}).toString()}
 async function financeDownload(fmt){
  const r=await fetch('/api/finance/export/'+fmt+'?'+financeParams(),{credentials:'same-origin'});
@@ -64,7 +64,7 @@ async function showFinance(){
  <div class="source-note">Total dan ekspor mencakup seluruh hasil filter, bukan hanya halaman ini. ${esc(f.source==='dashboard'?'Hanya sumber Dashboard.':snapInfo(d.snapshot))} ${d.snapshot?.available&&d.snapshot.age_seconds>300&&f.source!=='dashboard'?'PERINGATAN: snapshot lebih dari 5 menit.':''} Bukan saldo rekening.</div>`
  +table(['Tanggal','Jenis','Kategori','Keterangan','Nilai','Sumber','Tindakan'],d.rows.map(r=>`<tr><td>${ts(r.ts)}</td><td>${r.kind==='income'?'Pemasukan':'Pengeluaran'}</td><td class="primary">${esc(r.category)}</td><td>${esc(r.note)}</td><td class="primary">${idr(r.amount)}</td><td><span class="badge-source">${r.source==='telegram'?'Telegram':'Dashboard'}</span></td><td>${r.source==='dashboard'?`<button class="mini-btn" data-edit-money="${r.id}">Koreksi</button>`:'Read-only'}</td></tr>`))
  +`<div class="page-actions"><small>${d.count?nf(d.offset+1):'0'}–${nf(Math.min(d.offset+d.rows.length,d.count))} dari ${nf(d.count)}</small><button class="btn-light" id="finance-prev" ${d.offset===0?'disabled':''}>Sebelumnya</button><button class="btn-light" id="finance-next" ${d.offset+d.rows.length>=d.count?'disabled':''}>Berikutnya</button></div>`;
- document.querySelectorAll('[data-edit-money]').forEach(b=>b.onclick=()=>moneyModal(financeState.rows.find(r=>r.source==='dashboard'&&r.id===Number(b.dataset.editMoney))));
+ document.querySelectorAll('[data-edit-money]').forEach(b=>b.onclick=()=>{const row=financeState.rows.find(r=>r.source==='dashboard'&&r.id===Number(b.dataset.editMoney));if(row)moneyModal(row)});
  const form=$('#finance-filter'), select=form.elements.scope, month=form.elements.month, start=form.elements.start_date,end=form.elements.end_date;
  select.onchange=()=>{if(select.value){month.value='';start.value='';end.value=''}};
  month.onchange=()=>{if(month.value){select.value='';start.value='';end.value=''}};
@@ -98,7 +98,7 @@ async function jobModal(jid=null){
  });
 }
 function moneyModal(row=null){
- const r=row||{}, requestId=crypto.randomUUID();
+ const r=row||{}, requestId=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
  const options=['income','expense'].map(v=>'<option value="'+v+'" '+(r.kind===v?'selected':'')+'>'+(v==='income'?'Pemasukan':'Pengeluaran')+'</option>').join('');
  modal(row?'Koreksi transaksi Dashboard':'Catat transaksi keuangan',`<div class="form-grid">${field('kind','Jenis','','select',false,options)}${field('amount','Jumlah (Rp)',r.amount||'','number')}${field('date','Tanggal transaksi',jakartaDate(row?r.ts:Date.now()/1000),'date')}${field('category','Kategori',r.category||'','text',true)}${field('note','Keterangan',r.note||'','textarea',true)}${row?field('reason','Alasan koreksi','','textarea',true):''}</div>`,async f=>{
   const o=Object.fromEntries(f);o.amount=Number(o.amount);

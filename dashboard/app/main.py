@@ -233,11 +233,13 @@ def month_trend():
         y,m=now.year,now.month-delta
         while m<=0:m+=12;y-=1
         months.append((y,m))
-    result=[]
-    for y,m in months:
-        report=fr.read_report(fr.filters(scope=f'{y:04d}-{m:02d}'))
-        result.append({'month':f'{m:02d}/{str(y)[-2:]}','income':report['income'],'expense':report['expense']})
-    return result
+    y,m=months[0]
+    report=fr.read_report(fr.filters(start_date=f'{y:04d}-{m:02d}-01',end_date=fr.filters(scope='month')['end_date']))
+    result={(y,m):{'month':f'{m:02d}/{str(y)[-2:]}','income':0,'expense':0} for y,m in months}
+    for row in report['rows']:
+        dt=datetime.fromtimestamp(int(row['ts']),TIMEZONE)
+        result[(dt.year,dt.month)][row['kind']]+=int(row['amount'])
+    return list(result.values())
 
 
 @app.get('/api/overview')
@@ -416,6 +418,8 @@ def all_documents():
     con=st.imported()
     try:
         imported=[dict(r) for r in con.execute('SELECT * FROM documents ORDER BY created_at DESC,id DESC')] if con is not None else []
+    except (OSError,sqlite3.Error):
+        raise HTTPException(503,'Snapshot dokumen Telegram tidak dapat dibaca.')
     finally:
         if con is not None:con.close()
     for r in imported:
@@ -803,22 +807,26 @@ def require_bridge(request:Request):
     return True
 
 
-def _search_rows(table:str,q:str,limit:int=20):
+def _search_rows(table:str,q:str,limit:int=20,status:str=''):
     # Filter against all rows, then limit matching results. Casefold retains
     # Unicode matching without relying on SQLite ASCII-only LOWER().
     if table=='customers':
         sql='SELECT id,name,pic,phone,address,note FROM customers WHERE archived=0 ORDER BY name COLLATE NOCASE,id'
     else:
         sql='SELECT j.id,j.customer_id,j.machine,j.problem,j.technician,j.status,j.scheduled_date,j.estimate,j.notes,j.created_at,j.updated_at,c.name customer,c.pic pic,(SELECT COUNT(*) FROM job_photos p WHERE p.job_id=j.id) photo_count FROM jobs j JOIN customers c ON c.id=j.customer_id ORDER BY j.id DESC'
-    out=[]
+    out=[]; count=0
     needle=q.casefold().strip()
     with st.db() as con:
         for row in con.execute(sql):
             r=dict(row)
+            if table=='jobs' and status:
+                if status=='active':
+                    if r['status'] in ('selesai','dibatalkan'):continue
+                elif r['status']!=status:continue
             if not needle or needle in ' '.join(str(v) for v in r.values()).casefold():
-                out.append(r)
-                if len(out)>=limit:break
-    return out
+                count+=1
+                if len(out)<limit:out.append(r)
+    return {'results':out,'count':count,'source':'dashboard-live'}
 
 
 @app.get('/api/bridge/summary')
@@ -834,12 +842,13 @@ def bridge_summary(_=Depends(require_bridge)):
 
 @app.get('/api/bridge/customers')
 def bridge_customers(q:str='',limit:int=20,_=Depends(require_bridge)):
-    return {'results':_search_rows('customers',q[:120],max(1,min(30,limit))),'source':'dashboard-live'}
+    return _search_rows('customers',q[:120],max(1,min(30,limit)))
 
 
 @app.get('/api/bridge/jobs')
-def bridge_jobs(q:str='',limit:int=20,_=Depends(require_bridge)):
-    return {'results':_search_rows('jobs',q[:120],max(1,min(30,limit))),'source':'dashboard-live'}
+def bridge_jobs(q:str='',limit:int=20,status:str='',_=Depends(require_bridge)):
+    if status and status not in (*STATUSES,'active'):raise HTTPException(400,'Status pekerjaan tidak valid.')
+    return _search_rows('jobs',q[:120],max(1,min(30,limit)),status)
 
 
 @app.get('/api/bridge/photos')
@@ -879,6 +888,6 @@ def bridge_documents(_=Depends(require_bridge)):
 @app.get('/api/bridge/jobs/{jid}')
 def bridge_job(jid:int,_=Depends(require_bridge)):
     with st.db() as con:
-        row=con.execute('SELECT j.id,j.customer_id,j.machine,j.problem,j.technician,j.status,j.scheduled_date,j.estimate,j.notes,j.scheduled_date,j.updated_at,c.name customer,c.pic pic,(SELECT COUNT(*) FROM job_photos p WHERE p.job_id=j.id) photo_count FROM jobs j JOIN customers c ON c.id=j.customer_id WHERE j.id=?',(jid,)).fetchone()
+        row=con.execute('SELECT j.id,j.customer_id,j.machine,j.problem,j.technician,j.status,j.scheduled_date,j.estimate,j.notes,j.updated_at,c.name customer,c.pic pic,(SELECT COUNT(*) FROM job_photos p WHERE p.job_id=j.id) photo_count FROM jobs j JOIN customers c ON c.id=j.customer_id WHERE j.id=?',(jid,)).fetchone()
     if row is None:raise HTTPException(404,'Tiket tidak ditemukan')
     return dict(row)

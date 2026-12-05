@@ -127,10 +127,16 @@ class BusinessBridge:
         low=text.casefold()
         result=self.get('summary')
         count=result['customers']
-        if re.search(r'\b(berapa|jumlah|total|ada berapa)\b',low):
-            return BusinessAnswer(f'👥 Pelanggan aktif di dashboard: {count} perusahaan.\nSumber: Database Dashboard TosBot (langsung).')
         q=self.clean_query(text)
-        rows=self.get('customers',{'q':q,'limit':20})['results']
+        q=re.sub(r'(?i)\b(?:aktif|semua|seluruh|perusahaan)\b',' ',q).strip() if q.casefold() in ('aktif','semua','seluruh','perusahaan','semua perusahaan','seluruh perusahaan') else q
+        if re.search(r'\b(berapa|jumlah|total|ada berapa)\b',low) and not q:
+            return BusinessAnswer(f'👥 Pelanggan aktif di dashboard: {count} perusahaan.\nSumber: Database Dashboard TosBot (langsung).')
+        found=self.get('customers',{'q':q,'limit':20})
+        rows=found['results']
+        if re.search(r'\b(berapa|jumlah|total|ada berapa)\b',low):
+            matched=found.get('count')
+            if matched is None:return BusinessAnswer('Pencarian pelanggan terfilter membutuhkan Dashboard terbaru; jumlah total tidak digunakan sebagai pengganti.')
+            return BusinessAnswer(f'👥 Pelanggan cocok dengan "{q}": {matched} perusahaan.\nSumber: Dashboard TosBot (langsung).')
         if not rows:
             return BusinessAnswer(f'Tidak ada pelanggan dashboard yang cocok dengan "{q}".')
         lines=[f'👥 Pelanggan dashboard ({count} total; {len(rows)} ditampilkan):']
@@ -149,10 +155,26 @@ class BusinessBridge:
             return BusinessAnswer('🔧 Detail pekerjaan servis dari dashboard:\n'+self.fmt_job(job)+
                 f"\n   Jadwal: {job.get('scheduled_date') or '-'} | Estimasi: {self.rupiah(job.get('estimate'))}")
         summary=self.get('summary')
-        if re.search(r'\b(berapa|jumlah|total|ada berapa)\b',low):
-            return BusinessAnswer(f"🔧 Pekerjaan servis di dashboard:\nTotal: {summary['jobs']}\nBerjalan: {summary['active_jobs']}\nSelesai: {summary['completed_jobs']}\nSumber: Dashboard TosBot (langsung).")
+        # Restrict these deterministic filters to explicit status phrases.
+        status=''
+        for pattern,value in [(r'\b(?:belum selesai|sedang berjalan|masih berjalan|aktif)\b','active'),(r'\bmenunggu sparepart\b','menunggu_sparepart'),(r'\bdibatalkan\b','dibatalkan'),(r'\bdijadwalkan\b','dijadwalkan'),(r'\bselesai\b','selesai'),(r'\b(?:sedang proses|dalam proses)\b','proses')]:
+            if re.search(pattern,low):
+                status=value
+                text=re.sub(pattern,' ',text,flags=re.I)
+                break
         q=self.clean_query(text)
-        rows=self.get('jobs',{'q':q,'limit':15})['results']
+        if q.casefold() in ('semua','seluruh','yang'):q=''
+        counting=bool(re.search(r'\b(berapa|jumlah|total|ada berapa)\b',low))
+        if counting and not q and not status:
+            return BusinessAnswer(f"🔧 Pekerjaan servis di dashboard:\nTotal: {summary['jobs']}\nBerjalan: {summary['active_jobs']}\nSelesai: {summary['completed_jobs']}\nSumber: Dashboard TosBot (langsung).")
+        params={'q':q,'limit':15}
+        if status:params['status']=status
+        found=self.get('jobs',params)
+        rows=found['results']
+        if counting:
+            matched=found.get('count')
+            if matched is None:return BusinessAnswer('Pencarian pekerjaan terfilter membutuhkan Dashboard terbaru; jumlah total tidak digunakan sebagai pengganti.')
+            return BusinessAnswer(f'🔧 Pekerjaan cocok: {matched} (status: {status or "semua"}; pencarian: {q or "semua"}).\nSumber: Dashboard TosBot (langsung).')
         if not rows:return BusinessAnswer(f'Tidak ditemukan pekerjaan servis yang cocok dengan "{q}" di dashboard.')
         return BusinessAnswer('🔧 Pekerjaan servis:\n'+'\n'.join(self.fmt_job(x) for x in rows[:12])+'\nUntuk detail: status servis #nomor.')
 
