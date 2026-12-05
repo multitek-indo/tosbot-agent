@@ -12,6 +12,10 @@ TosBot adalah asisten operasional berbasis Telegram untuk mengelola VPS dan peke
 >
 > **Penting untuk VPS yang sudah dimodifikasi:** `main` adalah baseline publik + hotfix keuangan, bukan salinan lengkap semua modul lokal. Jangan menjalankan installer penuh pada instalasi yang memiliki modul tambahan sebelum audit kompatibilitas dan backup; installer agent mengganti direktori source. Source publik tidak memuat database, kredensial, atau modul tambahan privat.
 
+## Instalasi runtime produksi lengkap
+
+Untuk Brain, Intelligence, OCR dan Semantic Index, lihat [panduan Production Master](docs/PRODUCTION_MASTER.md). Installer khusus VPS baru tersedia setelah impor sumber aktif dan pengujian kandidat berhasil. Panduan agent/dashboard di bawah tetap berlaku untuk instalasi dasar tanpa indeks knowledge.
+
 ## Panduan teknisi (Bahasa Indonesia)
 
 [**Buku panduan teknisi TosBot v1.13.1**](docs/TECHNICIAN_GUIDE_ID.md) — instalasi VPS baru, konfigurasi, perintah Telegram/Linux, maintenance, backup/restore, migrasi, troubleshooting, keamanan dan publikasi GitHub.

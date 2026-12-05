@@ -53,3 +53,24 @@ def test_semantic_stale_vector_invalidation(tmp_path):
             assert len(m.reconcile(c,d,'src','model')[1])==1
             assert d.execute('SELECT count(*) FROM vectors').fetchone()[0]==0
     finally:c.close()
+
+def test_private_bot_dispatch_and_acl():
+    from tosbot_ai.engine import Engine
+    from tosbot_ai.bot import process_update
+    owner=10
+    settings=SimpleNamespace(owner_id=owner)
+    engine=object.__new__(Engine)
+    engine.s=settings
+    engine.handle=Mock(return_value=('finance answer',None))
+    tg=Mock()
+    prompt='bagaimana rincian keuangan Desember 2026?'
+    msg={'message_id':1,'text':prompt,'chat':{'type':'private','id':owner},'from':{'id':owner}}
+    process_update({'message':msg},tg,engine,settings)
+    engine.handle.assert_called_once_with(prompt)
+    tg.say.assert_called_once_with(owner,'finance answer')
+    for bad in ({**msg,'from':{'id':11}},
+                {**msg,'chat':{'type':'private','id':11}},
+                {**msg,'from':{'id':owner,'is_bot':True}},
+                {**msg,'sender_chat':{'id':11}}):
+        process_update({'message':bad},tg,engine,settings)
+    assert engine.handle.call_count==1 and tg.say.call_count==1
