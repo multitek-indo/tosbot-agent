@@ -28,7 +28,7 @@ HELP='''👋 Halo, saya TosBot. Bisa bantu mengelola VPS dan administrasi usaha.
 
 🖥️ "Cek kapasitas disk sekarang", "RAM VPS piro?", "Status server", "Cek dir script", "Cek status nginx".
 🧰 "Restart nginx" (hanya unit dalam allowlist, perlu konfirmasi khusus).
-💰 "Catat pengeluaran bensin 50 ribu" (periksa rancangan, lalu /konfirmasiuang KODE), "Laporan keuangan bulan ini", "Kirim PDF ringkasan keuangan Desember 2026".
+💰 "Catat pengeluaran bensin 50 ribu" (periksa rancangan, tekan Simpan atau Batal), "Laporan keuangan bulan ini", "Kirim PDF ringkasan keuangan Desember 2026".
 ⏰ "Ingatkan besok jam 9 bayar listrik", "Daftar pengingat".
 📄 "Buat invoice untuk PT ABC", "Buat penawaran untuk PT ABC", lanjutkan percakapan sampai pratinjau dan setuju PDF.
 

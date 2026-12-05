@@ -15,7 +15,8 @@ def fixture(tmp_path):
     return SimpleNamespace(db=db,s=SimpleNamespace(owner_id=55,tz=ZoneInfo('Asia/Jakarta')))
 
 def code_from(reply):
-    return re.search(r'/konfirmasiuang ([0-9a-f]{8})',reply).group(1)
+    assert '/konfirmasiuang' not in reply and '/bataluang' not in reply
+    return reply.code
 
 def count(e):
     return e.db.db.execute('SELECT COUNT(*) FROM finance').fetchone()[0]
@@ -91,3 +92,39 @@ def test_ai_finance_preview_not_write(tmp_path,monkeypatch):
         assert e.ai.understand.call_count==1
         assert count(e)==1
     finally:db.db.close()
+
+
+def test_inline_buttons_and_callbacks(tmp_path):
+    from tosbot_ai.bot import _say_finance_aware,process_update
+    e=fixture(tmp_path);tg=Mock()
+    s=SimpleNamespace(owner_id=55,groups_enabled=True,trusted_group_admin=True,allowed_group_ids=(-10099,))
+    try:
+        d={'kind':'expense','amount':25000,'note':'Bensin'}
+        preview=prepare_finance(e,d)
+        _say_finance_aware(tg,55,preview)
+        args=tg.say.call_args
+        assert preview.code not in args.args[1]
+        buttons=args.kwargs['reply_markup']['inline_keyboard'][0]
+        assert [b['text'] for b in buttons]==['✅ Simpan','❌ Batal']
+        def click(data,chat=55,actor=55):
+            process_update({'callback_query':{'id':'cb','from':{'id':actor},'data':data,
+                'message':{'message_id':1,'chat':{'id':chat,'type':'private' if chat>0 else 'supergroup'},
+                           'from':{'id':777,'is_bot':True}}}},tg,e,s,db=e.db,bot_user_id=777)
+        click(buttons[0]['callback_data'],actor=99)
+        assert count(e)==0
+        click(buttons[0]['callback_data'],chat=-10099,actor=99)
+        assert count(e)==0
+        click(buttons[0]['callback_data'])
+        click(buttons[0]['callback_data'])
+        assert count(e)==1
+        newer=prepare_finance(e,d)
+        click('fin:save:'+preview.code)
+        assert count(e)==1
+        click('fin:cancel:'+newer.code)
+        assert count(e)==1
+        group=SimpleNamespace(db=e.db,s=SimpleNamespace(owner_id=-10099,tz=e.s.tz))
+        gp=prepare_finance(group,d)
+        click('fin:save:'+gp.code,chat=-10099,actor=99)
+        assert count(e)==2
+        assert any(c.args[0]=='answerCallbackQuery' for c in tg.call.call_args_list)
+    finally:e.db.db.close()
