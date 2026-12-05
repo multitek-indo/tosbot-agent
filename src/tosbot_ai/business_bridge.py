@@ -99,7 +99,7 @@ class BusinessBridge:
         # Natural-language financial intents must be interpreted by the AI Engine.
         # Preserve explicit slash shortcuts only, and do not let job/document keywords
         # steal a financial query (e.g. 'pengeluaran servis Desember').
-        if ai_finance and finance_word and low not in {'/keuangan','/finance'}:
+        if finance_word and low not in {'/keuangan','/finance'}:
             return None
         # For a photo query, photo of a repair ticket is always intended.
         if not (wants_photo or jobs_word or customers_word or finance_word or docs_word):
@@ -187,9 +187,11 @@ class BusinessBridge:
         r=self.get('finance',{'scope':scope})
         name={'today':'hari ini','month':'bulan ini','all':'seluruh periode'}[scope]
         sync=r.get('snapshot') or {}
-        stale='\n⚠️ Data transaksi Telegram belum disinkronkan.' if not sync.get('available') else ''
+        stale='\n⚠️ Data transaksi Telegram belum disinkronkan.' if not sync.get('available') else (f"\n⚠️ Snapshot Telegram {int(sync['age_seconds'])//60} menit lalu." if (sync.get('age_seconds') or 0)>300 else '')
         return BusinessAnswer(f"💰 Keuangan {name}:\nPemasukan: {self.rupiah(r['income'])}\nPengeluaran: {self.rupiah(r['expense'])}\nSelisih: {self.rupiah(r['difference'])}\nJumlah transaksi: {r['count']}\nSumber: Dashboard + salinan TosBot (bukan saldo rekening)."+stale)
 
     def _documents_answer(self):
         r=self.get('documents')
-        return BusinessAnswer(f"📄 Dokumen terdaftar di dashboard: {r['count']}\nPenawaran: {r['offers']}\nInvoice: {r['invoices']}\nSumber: Dashboard + salinan TosBot.")
+        sync=r.get('snapshot')
+        warning='' if sync is None or (sync.get('available') and (sync.get('age_seconds') or 0)<=300) else '\n⚠️ Snapshot Telegram belum tersedia atau kedaluwarsa.'
+        return BusinessAnswer(f"📄 Dokumen terdaftar di dashboard: {r['count']}\nPenawaran: {r['offers']}\nInvoice: {r['invoices']}\nSumber: Dashboard + salinan TosBot."+warning)

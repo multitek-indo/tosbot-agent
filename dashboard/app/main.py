@@ -10,6 +10,7 @@ import os
 import tempfile
 import re
 import secrets
+import sqlite3
 import subprocess
 import time
 from collections import defaultdict, deque
@@ -116,11 +117,18 @@ class Money(BaseModel):
     amount: int = Field(gt=0, le=10**13)
     category: str = Field(min_length=2, max_length=100)
     note: str = Field(default='', max_length=500)
+    date: str = Field(default='', max_length=10)
+    request_id: str = Field(default='', max_length=80)
     @field_validator('kind')
     @classmethod
     def valid_kind(cls, v):
         if v not in ('income','expense'): raise ValueError('hanya income/expense')
         return v
+
+
+class MoneyCorrection(Money):
+    reason: str = Field(min_length=3, max_length=500)
+    expected: dict
 
 
 class DocumentItem(BaseModel):
@@ -206,27 +214,30 @@ def imported_rows(table, limit=100):
         con.close()
 
 
+def imported_totals(query, args=()):
+    con=st.imported()
+    if con is None:
+        return None
+    try:
+        return dict(con.execute(query,args).fetchone())
+    except (OSError, sqlite3.Error):
+        raise HTTPException(503,'Snapshot Telegram tidak dapat dibaca.')
+    finally:
+        con.close()
+
+
 def month_trend():
     now=datetime.now(TIMEZONE)
-    base_year,base_month=now.year,now.month
     months=[]
     for delta in range(5,-1,-1):
-        y=base_year; m=base_month-delta
+        y,m=now.year,now.month-delta
         while m<=0:m+=12;y-=1
         months.append((y,m))
-    by_month={(y,m): {'month':f'{m:02d}/{str(y)[-2:]}','income':0,'expense':0} for y,m in months}
-    sources=[]
-    sources+=data_rows('SELECT ts,kind,amount FROM finances')
-    sources+=imported_rows('finance',10000)
-    for row in sources:
-        dt=datetime.fromtimestamp(int(row['ts']),TIMEZONE)
-        key=(dt.year,dt.month)
-        if key in by_month:
-            kind=str(row['kind']).lower()
-            # TosBot uses income/expense; keep unknown kinds out of the totals.
-            if kind in ('income','expense'):
-                by_month[key][kind]+=int(row['amount'])
-    return [by_month[k] for k in months]
+    result=[]
+    for y,m in months:
+        report=fr.read_report(fr.filters(scope=f'{y:04d}-{m:02d}'))
+        result.append({'month':f'{m:02d}/{str(y)[-2:]}','income':report['income'],'expense':report['expense']})
+    return result
 
 
 @app.get('/api/overview')
@@ -237,8 +248,8 @@ def overview(session=Depends(require_session)):
         completed=con.execute("SELECT COUNT(*) n FROM jobs WHERE status='selesai'").fetchone()['n']
         recent=[dict(x) for x in con.execute('SELECT j.*,c.name customer FROM jobs j JOIN customers c ON c.id=j.customer_id ORDER BY j.created_at DESC LIMIT 6')]
         docsum=con.execute('SELECT COALESCE(SUM(total),0) n FROM web_documents WHERE kind=?',('invoice',)).fetchone()['n']
-    impdocs=imported_rows('documents',10000)
-    docsum+=sum(int(d['total']) for d in impdocs if d['kind']=='invoice')
+    impdocs=imported_totals("SELECT COALESCE(SUM(total),0) n FROM documents WHERE kind='invoice'")
+    docsum+=int(impdocs['n']) if impdocs else 0
     trend=month_trend()
     return {'customers':c,'active_jobs':j,'completed_jobs':completed,'invoice_total':docsum,
             'trend':trend,'recent_jobs':recent,'recent_documents':all_documents()[:6],
@@ -253,7 +264,7 @@ def snapshot_status():
 
 @app.get('/api/customers')
 def customers(session=Depends(require_session)):
-    return data_rows('SELECT * FROM customers WHERE archived=0 ORDER BY name COLLATE NOCASE LIMIT 1000')
+    return data_rows('SELECT * FROM customers WHERE archived=0 ORDER BY name COLLATE NOCASE,id')
 
 
 @app.post('/api/customers')
@@ -278,7 +289,7 @@ def update_customer(cid:int,data:Customer,session=Depends(csrf)):
 
 @app.get('/api/jobs')
 def jobs(session=Depends(require_session)):
-    return data_rows('SELECT j.*,c.name customer,c.pic pic,(SELECT COUNT(*) FROM job_photos p WHERE p.job_id=j.id) photo_count FROM jobs j JOIN customers c ON c.id=j.customer_id ORDER BY j.created_at DESC LIMIT 1000')
+    return data_rows('SELECT j.*,c.name customer,c.pic pic,(SELECT COUNT(*) FROM job_photos p WHERE p.job_id=j.id) photo_count FROM jobs j JOIN customers c ON c.id=j.customer_id ORDER BY j.created_at DESC,j.id DESC')
 
 
 @app.post('/api/jobs')
@@ -291,6 +302,18 @@ def create_job(data:Job,session=Depends(csrf)):
                         (data.customer_id,data.machine,data.problem,data.technician,data.status,data.scheduled_date,data.estimate,data.notes,now,now))
         st.event(con,'job_created',cur.lastrowid)
     return {'id':cur.lastrowid}
+
+
+@app.put('/api/jobs/{jid}')
+def edit_job(jid:int,data:Job,session=Depends(csrf)):
+    with st.db() as con:
+        if not con.execute('SELECT 1 FROM customers WHERE id=? AND archived=0',(data.customer_id,)).fetchone():
+            raise HTTPException(400,'Pelanggan tidak tersedia')
+        cur=con.execute('UPDATE jobs SET customer_id=?,machine=?,problem=?,technician=?,status=?,scheduled_date=?,estimate=?,notes=?,updated_at=? WHERE id=?',
+            (data.customer_id,data.machine,data.problem,data.technician,data.status,data.scheduled_date,data.estimate,data.notes,int(time.time()),jid))
+        if not cur.rowcount:raise HTTPException(404,'Pekerjaan tidak ditemukan')
+        st.event(con,'job_updated',jid,session['name'])
+    return {'ok':True}
 
 
 @app.patch('/api/jobs/{jid}/status')
@@ -330,20 +353,71 @@ def finance_export(fmt:str, f=Depends(fr.filters), session=Depends(require_sessi
     return _finance_download(fr.read_report(f),fmt)
 
 
+def money_fields(data):
+    now=int(time.time())
+    if data.date:
+        try:
+            if not re.fullmatch(r'\d{4}-\d{2}-\d{2}',data.date):raise ValueError()
+            ts=int(datetime.strptime(data.date,'%Y-%m-%d').replace(hour=12,tzinfo=TIMEZONE).timestamp())
+        except (ValueError,OverflowError):
+            raise HTTPException(400,'Tanggal transaksi tidak valid.')
+    else:
+        ts=now
+    category=data.category.strip()
+    if len(category)<2:raise HTTPException(400,'Kategori tidak valid.')
+    return (data.kind,data.amount,category,data.note.strip(),ts)
+
+
 @app.post('/api/finance')
 def add_money(data:Money,session=Depends(csrf)):
+    values=money_fields(data)
+    # Preserve original request across a lost HTTP response; do not infer duplicate
+    # transactions merely from matching nominal/category.
+    fingerprint=json.dumps([data.kind,data.amount,data.category.strip(),data.note.strip(),data.date],ensure_ascii=False)
     with st.db() as con:
-        now=int(time.time())
-        cur=con.execute('INSERT INTO finances(kind,amount,category,note,ts,created_at) VALUES(?,?,?,?,?,?)',
-                        (data.kind,data.amount,data.category,data.note,now,now))
-        st.event(con,'finance_created',cur.lastrowid)
+        con.execute('BEGIN IMMEDIATE')
+        if data.request_id:
+            old=con.execute('SELECT transaction_id,payload FROM finance_requests WHERE actor=? AND request_id=?',(session['name'],data.request_id)).fetchone()
+            if old:
+                if old['payload']!=fingerprint:raise HTTPException(409,'ID permintaan sudah dipakai untuk transaksi berbeda.')
+                return {'id':old['transaction_id'],'replayed':True}
+        cur=con.execute('INSERT INTO finances(kind,amount,category,note,ts,created_at) VALUES(?,?,?,?,?,?)',(*values,int(time.time())))
+        if data.request_id:
+            con.execute('INSERT INTO finance_requests(actor,request_id,transaction_id,payload) VALUES(?,?,?,?)',(session['name'],data.request_id,cur.lastrowid,fingerprint))
+        st.event(con,'finance_created',cur.lastrowid,session['name'])
     return {'id':cur.lastrowid}
 
 
+@app.put('/api/finance/{fid}')
+def correct_money(fid:int,data:MoneyCorrection,session=Depends(csrf)):
+    if not data.date or len(data.reason.strip())<3:
+        raise HTTPException(400,'Tanggal dan alasan koreksi wajib diisi.')
+    values=money_fields(data)
+    with st.db() as con:
+        con.execute('BEGIN IMMEDIATE')
+        row=con.execute('SELECT id,kind,amount,category,note,ts FROM finances WHERE id=?',(fid,)).fetchone()
+        if not row:raise HTTPException(404,'Transaksi Dashboard tidak ditemukan.')
+        before=dict(row)
+        if any(data.expected.get(k)!=before[k] for k in ('kind','amount','category','note','ts')):
+            raise HTTPException(409,'Transaksi telah berubah. Segarkan laporan sebelum koreksi.')
+        if datetime.fromtimestamp(before['ts'],TIMEZONE).date().isoformat()==data.date:
+            values=(*values[:4],before['ts'])
+        con.execute('UPDATE finances SET kind=?,amount=?,category=?,note=?,ts=? WHERE id=?',(*values,fid))
+        after=dict(con.execute('SELECT id,kind,amount,category,note,ts FROM finances WHERE id=?',(fid,)).fetchone())
+        con.execute('INSERT INTO finance_corrections(transaction_id,actor,reason,before_json,after_json,created_at) VALUES(?,?,?,?,?,?)',
+                    (fid,session['name'],data.reason.strip(),json.dumps(before,ensure_ascii=False),json.dumps(after,ensure_ascii=False),int(time.time())))
+        st.event(con,'finance_corrected',fid,session['name'])
+    return {'ok':True,'id':fid}
+
+
 def all_documents():
-    own=data_rows('SELECT id,kind,number,customer,attention,total,filename,created_at FROM web_documents ORDER BY created_at DESC LIMIT 400')
+    own=data_rows('SELECT id,kind,number,customer,attention,total,filename,created_at FROM web_documents ORDER BY created_at DESC,id DESC')
     for r in own:r['source']='dashboard';r['download']=f'/api/documents/web/{r["id"]}/download'
-    imported=imported_rows('documents',400)
+    con=st.imported()
+    try:
+        imported=[dict(r) for r in con.execute('SELECT * FROM documents ORDER BY created_at DESC,id DESC')] if con is not None else []
+    finally:
+        if con is not None:con.close()
     for r in imported:
         r['source']='telegram';r.pop('path',None);r['download']=f'/api/documents/bot/{r["id"]}/download'
     return sorted(own+imported,key=lambda x:int(x['created_at']),reverse=True)
@@ -425,8 +499,11 @@ def download_document(source:str,docid:int,session=Depends(require_session)):
         if not re.fullmatch(r'(invoice|offer)-[0-9a-f]{30}\.pdf',safe):raise HTTPException(404)
         path=st.DATA_DIR/'pdf'/safe
     elif source=='bot':
-        imported=imported_rows('documents',10000)
-        if docid not in [r['id'] for r in imported]:raise HTTPException(404)
+        con=st.imported()
+        try:
+            if con is None or not con.execute('SELECT 1 FROM documents WHERE id=?',(docid,)).fetchone():raise HTTPException(404)
+        finally:
+            if con is not None:con.close()
         path=st.DATA_DIR/'import'/'pdf'/f'bot-{docid}.pdf'
     else: raise HTTPException(404)
     if not path.is_file():raise HTTPException(404,'Salinan PDF belum tersedia, periksa sinkronisasi')
@@ -727,11 +804,21 @@ def require_bridge(request:Request):
 
 
 def _search_rows(table:str,q:str,limit:int=20):
+    # Filter against all rows, then limit matching results. Casefold retains
+    # Unicode matching without relying on SQLite ASCII-only LOWER().
     if table=='customers':
-        rows=data_rows('SELECT id,name,pic,phone,address,note FROM customers WHERE archived=0 ORDER BY name COLLATE NOCASE LIMIT 1500')
-        return [r for r in rows if not q or q.casefold() in (' '.join(str(v) for v in r.values())).casefold()][:limit]
-    rows=data_rows('SELECT j.id,j.customer_id,j.machine,j.problem,j.technician,j.status,j.scheduled_date,j.estimate,j.notes,j.created_at,j.updated_at,c.name customer,c.pic pic,(SELECT COUNT(*) FROM job_photos p WHERE p.job_id=j.id) photo_count FROM jobs j JOIN customers c ON c.id=j.customer_id ORDER BY j.id DESC LIMIT 1500')
-    return [r for r in rows if not q or q.casefold() in (' '.join(str(v) for v in r.values())).casefold()][:limit]
+        sql='SELECT id,name,pic,phone,address,note FROM customers WHERE archived=0 ORDER BY name COLLATE NOCASE,id'
+    else:
+        sql='SELECT j.id,j.customer_id,j.machine,j.problem,j.technician,j.status,j.scheduled_date,j.estimate,j.notes,j.created_at,j.updated_at,c.name customer,c.pic pic,(SELECT COUNT(*) FROM job_photos p WHERE p.job_id=j.id) photo_count FROM jobs j JOIN customers c ON c.id=j.customer_id ORDER BY j.id DESC'
+    out=[]
+    needle=q.casefold().strip()
+    with st.db() as con:
+        for row in con.execute(sql):
+            r=dict(row)
+            if not needle or needle in ' '.join(str(v) for v in r.values()).casefold():
+                out.append(r)
+                if len(out)>=limit:break
+    return out
 
 
 @app.get('/api/bridge/summary')
@@ -783,13 +870,15 @@ def bridge_finance_pdf(f=Depends(fr.filters),detail:bool=False,_=Depends(require
 
 @app.get('/api/bridge/documents')
 def bridge_documents(_=Depends(require_bridge)):
-    docs=all_documents()
-    return {'count':len(docs),'offers':sum(d['kind']=='offer' for d in docs),
-            'invoices':sum(d['kind']=='invoice' for d in docs),'source':'dashboard-and-telegram'}
+    sql="SELECT COUNT(*) count,COALESCE(SUM(kind='offer'),0) offers,COALESCE(SUM(kind='invoice'),0) invoices FROM "
+    with st.db() as con:
+        own=dict(con.execute(sql+'web_documents').fetchone())
+    imp=imported_totals(sql+'documents')
+    return {**{k:int(own[k])+int(imp[k] if imp else 0) for k in own},'source':'dashboard-and-telegram','snapshot':snapshot_status()}
 
 @app.get('/api/bridge/jobs/{jid}')
 def bridge_job(jid:int,_=Depends(require_bridge)):
     with st.db() as con:
-        row=con.execute('SELECT j.id,j.customer_id,j.machine,j.problem,j.technician,j.status,j.scheduled_date,j.estimate,j.notes,j.updated_at,c.name customer,c.pic pic,(SELECT COUNT(*) FROM job_photos p WHERE p.job_id=j.id) photo_count FROM jobs j JOIN customers c ON c.id=j.customer_id WHERE j.id=?',(jid,)).fetchone()
+        row=con.execute('SELECT j.id,j.customer_id,j.machine,j.problem,j.technician,j.status,j.scheduled_date,j.estimate,j.notes,j.scheduled_date,j.updated_at,c.name customer,c.pic pic,(SELECT COUNT(*) FROM job_photos p WHERE p.job_id=j.id) photo_count FROM jobs j JOIN customers c ON c.id=j.customer_id WHERE j.id=?',(jid,)).fetchone()
     if row is None:raise HTTPException(404,'Tiket tidak ditemukan')
     return dict(row)
