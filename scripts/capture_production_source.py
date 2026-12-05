@@ -79,6 +79,21 @@ for p in sorted(Path('/usr/local/sbin').glob('tosbot-*')):
     if p.is_file():
         add(p, 'installed/host-helpers/' + p.name)
 
+# Semantic runtime lives outside the main agent installation.
+# Collect only top-level code and rc4 source, never weights, private configs,
+# indexes, cached documents, virtualenvs, or production state.
+semantic = Path('/opt/tosbot-semantic')
+for p in sorted(semantic.glob('*')):
+    if p.is_file() and (p.suffix in {'.py','.sh'} or p.name in {'requirements.txt','requirements.lock','pyproject.toml'}):
+        add(p, 'installed/semantic/' + p.name)
+walk(semantic / 'rc4', 'installed/semantic/rc4', {'.py','.sh'}, ('requirements.txt','requirements.lock','pyproject.toml'))
+for rel in ('rc5b_query.py','rc4/semantic.py'):
+    if not (semantic / rel).is_file():
+        skipped.append(str(semantic / rel) + ' (required runtime source missing)')
+model_manifest = semantic / 'models/multilingual-e5-small/SHA256SUMS'
+if model_manifest.is_file():
+    add(model_manifest, 'installed/semantic/model-manifest/SHA256SUMS')
+
 # Inventory unit names and source locations only, not environment values or logs.
 def run(args):
     r = subprocess.run(args, capture_output=True, text=True, check=False)
@@ -135,7 +150,7 @@ for unit in units:
 
 # Installed distribution names and versions only; no pip URLs or credentials.
 packages = {}
-for name, exe in [('agent','/opt/tosbot-ai/venv/bin/python'),('dashboard','/opt/tosbot-dashboard/venv/bin/python')]:
+for name, exe in [('agent','/opt/tosbot-ai/venv/bin/python'),('dashboard','/opt/tosbot-dashboard/venv/bin/python'),('semantic','/opt/tosbot-semantic/venv/bin/python')]:
     if Path(exe).is_file():
         result = run([exe,'-c','import importlib.metadata as m,json; print(json.dumps(sorted((d.metadata.get("Name") or "",d.version) for d in m.distributions())))'])
         try:
