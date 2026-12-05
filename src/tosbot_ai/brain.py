@@ -5,6 +5,7 @@ from decimal import Decimal, InvalidOperation
 from .retrieval_guard import SECRET
 from .finance_confirmation import is_finance_control
 from .daily_briefing import is_briefing_request
+from .reminder_manager import is_reminder_request
 
 LOG=logging.getLogger(__name__)
 VERSION='RC5d-r2'
@@ -196,7 +197,7 @@ def dispatch(update,engine,text,s):
     if protected(text):return 'Pesan terindikasi sensitif; tidak diteruskan ke AI Brain. Gunakan alur lokal yang sesuai tanpa menuliskan kredensial.',None
 
     if re.search(r'\b(?:piutang|tagihan|jatuh tempo|pelunasan|pembayaran invoice|invoice.*(?:lunas|dibayar|bayar))\b',low):return engine.handle(text)
-    if is_briefing_request(text):return engine.handle(text)
+    if is_briefing_request(text) or is_reminder_request(text):return engine.handle(text)
     # TOSBOT_FINANCE_AI_ROUTING
     # Domain routing only. AI NLU still determines the actual
     # action, dates, filters and requested output format.

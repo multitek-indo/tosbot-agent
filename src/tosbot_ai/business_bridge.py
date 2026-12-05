@@ -13,6 +13,7 @@ import re
 import httpx
 from .finance_confirmation import is_finance_control
 from .daily_briefing import is_briefing_request
+from .reminder_manager import is_reminder_request
 
 LOG = logging.getLogger(__name__)
 
@@ -87,7 +88,7 @@ class BusinessBridge:
     def answer(self,text,*,ai_finance=True):
         text=(text or '').strip()
         low=text.casefold()
-        if not text or is_finance_control(text) or is_briefing_request(text):return None
+        if not text or is_finance_control(text) or is_briefing_request(text) or is_reminder_request(text):return None
         if re.search(r'\b(?:piutang|tagihan|jatuh tempo|pelunasan|pembayaran invoice|invoice.*(?:lunas|dibayar|bayar))\b',low):return None
         # Ignore writes, administrative commands, and normal document creation.
         if re.match(r'(?i)^\s*(?:/sh|/sudo|/auth|sudo|apt|bash|sh|systemctl|rm|dd|chmod|chown|reboot|shutdown|buat(?:kan)?|tambah|catat|ubah|edit|hapus|restart)\b',text):

@@ -1,0 +1,116 @@
+{
+  "engine.py": [
+    [
+      "from .daily_briefing import READ, is_briefing_request, read_briefing",
+      "from .daily_briefing import READ, is_briefing_request, read_briefing\nfrom . import reminder_manager as reminders"
+    ],
+    [
+      "    def _reminder_add(self,d:dict)->str:\n        title=str(d.get('title') or '').strip()[:250]\n        if not title:return 'Apa yang ingin saya ingatkan?'\n        raw=str(d.get('due') or '').strip()\n        if not raw:return 'Jam berapa pengingatnya? Contoh: besok jam 09.00.'\n        try:\n            due=datetime.fromisoformat(raw.replace('Z','+00:00'))\n            if due.tzinfo is None:due=due.replace(tzinfo=self.s.tz)\n            due=due.astimezone(self.s.tz)\n        except ValueError:return 'Tanggal atau jam kurang jelas. Contoh: 16 November 2026 jam 09.00.'\n        if due.timestamp()<time.time()+15:return 'Waktu pengingat sudah lewat. Pilih tanggal dan jam ke depan.'\n        if due.timestamp()>time.time()+10*365*86400:return 'Tanggal pengingat terlalu jauh.'\n        id=self.db.add_reminder(self.s.owner_id,title,int(due.timestamp()))\n        return f'⏰ Pengingat #{id} tersimpan:\\n{title}\\n{self._local_date(due)}'\n\n    def _reminder_list(self)->str:\n        rows=self.db.list_reminders(self.s.owner_id)\n        if not rows:return 'Belum ada pengingat aktif.'\n        lines=['⏰ Pengingat aktif:']\n        for r in rows:\n            date=datetime.fromtimestamp(r['due'],self.s.tz)\n            lines.append(f\"#{r['id']} {self._local_date(date)} — {r['title']}\")\n        return '\\n'.join(lines)\n\n",
+      "    def _reminder_add(self,d:dict)->str:\n        return reminders.add(self,d)\n\n    def _reminder_list(self)->str:\n        return reminders.list_active(self.db,self.s.owner_id,self.s.tz)\n\n"
+    ],
+    [
+      "        if text.casefold() in READ:",
+      "        if text.casefold() in reminders.LIST:return self._reminder_list(),None\n        if text.casefold() in READ:"
+    ],
+    [
+      "finance_context=finance_context or is_briefing_request(text)",
+      "finance_context=finance_context or is_briefing_request(text) or reminders.is_reminder_request(text)"
+    ],
+    [
+      "        # Finite tools run locally; no model can fabricate tool success.\n        create_reply=self._maybe_mkdir(text)",
+      "        # Reminder descriptions may mention shell actions, documents or payments.\n        # They are not requests to execute those actions now.\n        reminder_context=reminders.is_reminder_request(text)\n        # Finite tools run locally; no model can fabricate tool success.\n        create_reply=None if reminder_context else self._maybe_mkdir(text)"
+    ],
+    [
+      "        cwd_reply=self._maybe_cd(text)",
+      "        cwd_reply=None if reminder_context else self._maybe_cd(text)"
+    ],
+    [
+      "        parsed_ping=parse_ping(text)",
+      "        parsed_ping=None if reminder_context else parse_ping(text)"
+    ],
+    [
+      "        filesystem_reply=self._maybe_directory(text)",
+      "        filesystem_reply=None if reminder_context else self._maybe_directory(text)"
+    ],
+    [
+      "        reuse = reuse_request(text)",
+      "        reuse = None if reminder_context else reuse_request(text)"
+    ],
+    [
+      "        text=normalize_create(text)\n        fresh_doc = is_new_document_request(text)",
+      "        if not reminder_context:text=normalize_create(text)\n        fresh_doc = not reminder_context and is_new_document_request(text)"
+    ],
+    [
+      "            if fresh_doc:\n                safe_fallback",
+      "            if reminder_context:\n                parsed=self.ai.understand(text,history,None)\n                if parsed.get('action') not in ('reminder_add','reminder_list','clarify'):\n                    return 'Apakah Anda ingin membuat atau mengelola pengingat? Tidak ada dokumen atau transaksi yang diubah.',None\n                if parsed.get('action')=='reminder_add' and re.search(r'(?i)\\b(?:jangan|tidak usah|tidak perlu)\\s+(?:tolong\\s+)?ingatkan\\b',text):\n                    return 'Tidak ada pengingat baru. Ketik daftar pengingat jika ingin membatalkan yang sudah ada.',None\n            elif fresh_doc:\n                safe_fallback"
+    ]
+  ],
+  "brain.py": [
+    [
+      "from .daily_briefing import is_briefing_request",
+      "from .daily_briefing import is_briefing_request\nfrom .reminder_manager import is_reminder_request"
+    ],
+    [
+      "    if is_briefing_request(text):return engine.handle(text)",
+      "    if is_briefing_request(text) or is_reminder_request(text):return engine.handle(text)"
+    ]
+  ],
+  "business_bridge.py": [
+    [
+      "from .daily_briefing import is_briefing_request",
+      "from .daily_briefing import is_briefing_request\nfrom .reminder_manager import is_reminder_request"
+    ],
+    [
+      "        if not text or is_finance_control(text) or is_briefing_request(text):return None",
+      "        if not text or is_finance_control(text) or is_briefing_request(text) or is_reminder_request(text):return None"
+    ]
+  ],
+  "ai.py": [
+    [
+      "  due='YYYY-MM-DDTHH:MM:SS' waktu Asia/Jakarta dari now; jika tidak ada jam, due=null.",
+      "  due='YYYY-MM-DDTHH:MM:SS' waktu Asia/Jakarta dari now; jika tidak ada jam, due=null.\n  Untuk pengingat berulang eksplisit gunakan repeat='daily' (setiap hari) atau 'weekly' (setiap minggu; hari dari due pertama yang akan datang); default 'once'. Jadwal bulanan, hari kerja saja atau jadwal kompleks belum didukung: clarify. Jika pengguna ingin edit, tunda atau batalkan pengingat yang sudah ada, gunakan reminder_list agar pengguna memilih tombol; jangan membuat pengingat baru. Jangan mencatat pengingat dari kalimat negatif atau contoh hipotetis."
+    ],
+    [
+      "reminder_add: {title:string,due:'YYYY-MM-DDTHH:MM:SS'|null}.",
+      "reminder_add: {title:string,due:'YYYY-MM-DDTHH:MM:SS'|null,repeat?:'once'|'daily'|'weekly'}."
+    ]
+  ],
+  "bot.py": [
+    [
+      "from .finance_confirmation import FinancePreview, handle_finance_control",
+      "from .finance_confirmation import FinancePreview, handle_finance_control\nfrom . import reminder_manager as reminders"
+    ],
+    [
+      "    tg.say(chat_id,str(reply),**kwargs)\n\n\ndef _finance_callback",
+      "    elif isinstance(reply,reminders.ReminderMessage):\n        kwargs['reply_markup']={'inline_keyboard':reply.keyboard}\n    tg.say(chat_id,str(reply),**kwargs)\n\n\ndef _finance_callback"
+    ],
+    [
+      "    m=re.fullmatch(r'fin:(save|cancel):([0-9a-f]{8})',data) if isinstance(data,str) else None",
+      "    reminder=isinstance(data,str) and data.startswith('rem:')\n    m=re.fullmatch(r'fin:(save|cancel):([0-9a-f]{8})',data) if isinstance(data,str) else None"
+    ],
+    [
+      "    if not m or not isinstance(chat_id,int)",
+      "    if (not m and not reminder) or not isinstance(chat_id,int)"
+    ],
+    [
+      "        command='/konfirmasiuang ' if m[1]=='save' else '/bataluang '\n        reply=handle_finance_control(scoped,command+m[2])",
+      "        if reminder:\n            reply=reminders.act(scoped.db,chat_id,s.tz,data)\n        else:\n            command='/konfirmasiuang ' if m[1]=='save' else '/bataluang '\n            reply=handle_finance_control(scoped,command+m[2])"
+    ],
+    [
+      "    ack('Diproses. Lihat hasil transaksi.')",
+      "    ack('Diproses. Lihat hasil pengingat.' if reminder else 'Diproses. Lihat hasil transaksi.')"
+    ],
+    [
+      "                                  'reply_markup':{'inline_keyboard':[]}})",
+      "                                  'reply_markup':{'inline_keyboard':reply.keyboard if isinstance(reply,reminders.ReminderMessage) else []}})"
+    ],
+    [
+      "        try:tg.say(chat_id,reply,message_thread_id=msg.get('message_thread_id'))",
+      "        try:_say_finance_aware(tg,chat_id,reply,message_thread_id=msg.get('message_thread_id'))"
+    ],
+    [
+      "            for r in db.due_reminders():\n                try:\n                    when=datetime.fromtimestamp(r['due'],s.tz).strftime('%d/%m/%Y %H:%M WIB')\n                    tg.say(r['owner'],f\"⏰ Pengingat TosBot:\\n{r['title']}\\nWaktu: {when}\")\n                    db.mark_sent(r['id'])\n                except Exception:\n                    log.error('reminder delivery failed (details suppressed)')",
+      "            reminders.deliver_due(db,tg,s.tz)"
+    ]
+  ]
+}
