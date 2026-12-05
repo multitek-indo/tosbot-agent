@@ -12,6 +12,7 @@ from .terminal import Terminal, TrustedGroupTerminal
 from .group import GroupAssistant
 from .business_bridge import BusinessBridge
 from .finance_confirmation import FinancePreview, handle_finance_control
+from .daily_briefing import control as briefing_control, tick as briefing_tick
 from types import SimpleNamespace
 import re
 from dataclasses import replace
@@ -303,6 +304,9 @@ def process_update(update:dict,tg:Telegram,engine:Engine,s:Settings,terminal:Ter
     if not text:
         tg.say(chat_id,'Untuk saat ini TosBot menerima pesan teks. Kirim /help untuk contoh.');return
     try:
+        result=briefing_control(engine.db,chat_id,text) if isinstance(engine,Engine) else None
+        if result is not None:
+            tg.say(chat_id,result);return
         from .intelligence import route as intelligence_route
         if intelligence_route(update,tg,s):
             return
@@ -386,6 +390,7 @@ def run():
                     db.mark_sent(r['id'])
                 except Exception:
                     log.error('reminder delivery failed (details suppressed)')
+            briefing_tick(db,s.owner_id,business_bridge,tg,datetime.now(s.tz))
             updates=tg.poll(offset)
             for update in updates:
                 current=update['update_id']

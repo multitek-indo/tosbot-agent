@@ -188,4 +188,5 @@ def report(documents,snapshot,q='',status='all',limit=100,offset=0):
             'review_count':review,'unknown_matching_query':unknown,'missing_tracked_count':len(set(accounts)-seen),
             'outstanding':sum(r['remaining'] for r in tracked),'paid':sum(r['paid'] for r in tracked),
             'overdue':sum(r['remaining'] for r in tracked if r['overdue']),
+            'due_today':sum(r['remaining'] for r in tracked if r['due_date']==today),
             'snapshot':snapshot,'rows':rows[offset:offset+limit],'limit':limit,'offset':offset}
