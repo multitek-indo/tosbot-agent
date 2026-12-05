@@ -181,7 +181,7 @@ def _process_group(update:dict,tg:Telegram,s:Settings,group_assistant:GroupAssis
         # Read-only dashboard questions and photos, only for explicitly trusted groups.
         if (business_bridge is not None and s.trusted_group_admin and
                 chat_id in s.allowed_group_ids):
-            found=(business_bridge.answer(clean,ai_finance=False)
+            found=(business_bridge.answer(clean,ai_finance=True)
                    if isinstance(business_bridge,BusinessBridge) else business_bridge.answer(clean))
             if found is not None:
                 _send_business_answer(tg,business_bridge,found,chat_id,
@@ -192,6 +192,7 @@ def _process_group(update:dict,tg:Telegram,s:Settings,group_assistant:GroupAssis
                 trusted_routers[chat_id]=(TrustedGroupTerminal(s,db,chat_id),
                     Engine(replace(s,owner_id=chat_id),db))
             terminal, engine=trusted_routers[chat_id]
+            engine.business_bridge=business_bridge
             doc=None
             if reply_only:
                 # A conversational Reply may continue draft/PDF workflows, but

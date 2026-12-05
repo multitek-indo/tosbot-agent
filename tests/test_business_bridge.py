@@ -85,3 +85,9 @@ def test_bridge_unconfigured_returns_error_not_hallucinated_data():
     b=BusinessBridge(token='')
     answer=b.answer('berapa pelanggan?')
     assert 'belum dapat dibaca' in answer.text
+
+
+def test_group_finance_does_not_use_old_period_logic():
+    b=SimulatedBridge()
+    assert b.answer('berapa pengeluaran November 2026?',ai_finance=False) is None
+    assert not b.reads

@@ -99,7 +99,7 @@ class BusinessBridge:
         # Natural-language financial intents must be interpreted by the AI Engine.
         # Preserve explicit slash shortcuts only, and do not let job/document keywords
         # steal a financial query (e.g. 'pengeluaran servis Desember').
-        if ai_finance and finance_word and low not in {'/keuangan','/finance'}:
+        if finance_word and low not in {'/keuangan','/finance'}:
             return None
         # For a photo query, photo of a repair ticket is always intended.
         if not (wants_photo or jobs_word or customers_word or finance_word or docs_word):
@@ -127,10 +127,16 @@ class BusinessBridge:
         low=text.casefold()
         result=self.get('summary')
         count=result['customers']
-        if re.search(r'\b(berapa|jumlah|total|ada berapa)\b',low):
-            return BusinessAnswer(f'👥 Pelanggan aktif di dashboard: {count} perusahaan.\nSumber: Database Dashboard TosBot (langsung).')
         q=self.clean_query(text)
-        rows=self.get('customers',{'q':q,'limit':20})['results']
+        q=re.sub(r'(?i)\b(?:aktif|semua|seluruh|perusahaan)\b',' ',q).strip() if q.casefold() in ('aktif','semua','seluruh','perusahaan','semua perusahaan','seluruh perusahaan') else q
+        if re.search(r'\b(berapa|jumlah|total|ada berapa)\b',low) and not q:
+            return BusinessAnswer(f'👥 Pelanggan aktif di dashboard: {count} perusahaan.\nSumber: Database Dashboard TosBot (langsung).')
+        found=self.get('customers',{'q':q,'limit':20})
+        rows=found['results']
+        if re.search(r'\b(berapa|jumlah|total|ada berapa)\b',low):
+            matched=found.get('count')
+            if matched is None:return BusinessAnswer('Pencarian pelanggan terfilter membutuhkan Dashboard terbaru; jumlah total tidak digunakan sebagai pengganti.')
+            return BusinessAnswer(f'👥 Pelanggan cocok dengan "{q}": {matched} perusahaan.\nSumber: Dashboard TosBot (langsung).')
         if not rows:
             return BusinessAnswer(f'Tidak ada pelanggan dashboard yang cocok dengan "{q}".')
         lines=[f'👥 Pelanggan dashboard ({count} total; {len(rows)} ditampilkan):']
@@ -149,10 +155,26 @@ class BusinessBridge:
             return BusinessAnswer('🔧 Detail pekerjaan servis dari dashboard:\n'+self.fmt_job(job)+
                 f"\n   Jadwal: {job.get('scheduled_date') or '-'} | Estimasi: {self.rupiah(job.get('estimate'))}")
         summary=self.get('summary')
-        if re.search(r'\b(berapa|jumlah|total|ada berapa)\b',low):
-            return BusinessAnswer(f"🔧 Pekerjaan servis di dashboard:\nTotal: {summary['jobs']}\nBerjalan: {summary['active_jobs']}\nSelesai: {summary['completed_jobs']}\nSumber: Dashboard TosBot (langsung).")
+        # Restrict these deterministic filters to explicit status phrases.
+        status=''
+        for pattern,value in [(r'\b(?:belum selesai|sedang berjalan|masih berjalan|aktif)\b','active'),(r'\bmenunggu sparepart\b','menunggu_sparepart'),(r'\bdibatalkan\b','dibatalkan'),(r'\bdijadwalkan\b','dijadwalkan'),(r'\bselesai\b','selesai'),(r'\b(?:sedang proses|dalam proses)\b','proses')]:
+            if re.search(pattern,low):
+                status=value
+                text=re.sub(pattern,' ',text,flags=re.I)
+                break
         q=self.clean_query(text)
-        rows=self.get('jobs',{'q':q,'limit':15})['results']
+        if q.casefold() in ('semua','seluruh','yang'):q=''
+        counting=bool(re.search(r'\b(berapa|jumlah|total|ada berapa)\b',low))
+        if counting and not q and not status:
+            return BusinessAnswer(f"🔧 Pekerjaan servis di dashboard:\nTotal: {summary['jobs']}\nBerjalan: {summary['active_jobs']}\nSelesai: {summary['completed_jobs']}\nSumber: Dashboard TosBot (langsung).")
+        params={'q':q,'limit':15}
+        if status:params['status']=status
+        found=self.get('jobs',params)
+        rows=found['results']
+        if counting:
+            matched=found.get('count')
+            if matched is None:return BusinessAnswer('Pencarian pekerjaan terfilter membutuhkan Dashboard terbaru; jumlah total tidak digunakan sebagai pengganti.')
+            return BusinessAnswer(f'🔧 Pekerjaan cocok: {matched} (status: {status or "semua"}; pencarian: {q or "semua"}).\nSumber: Dashboard TosBot (langsung).')
         if not rows:return BusinessAnswer(f'Tidak ditemukan pekerjaan servis yang cocok dengan "{q}" di dashboard.')
         return BusinessAnswer('🔧 Pekerjaan servis:\n'+'\n'.join(self.fmt_job(x) for x in rows[:12])+'\nUntuk detail: status servis #nomor.')
 
@@ -187,9 +209,11 @@ class BusinessBridge:
         r=self.get('finance',{'scope':scope})
         name={'today':'hari ini','month':'bulan ini','all':'seluruh periode'}[scope]
         sync=r.get('snapshot') or {}
-        stale='\n⚠️ Data transaksi Telegram belum disinkronkan.' if not sync.get('available') else ''
+        stale='\n⚠️ Data transaksi Telegram belum disinkronkan.' if not sync.get('available') else (f"\n⚠️ Snapshot Telegram {int(sync['age_seconds'])//60} menit lalu." if (sync.get('age_seconds') or 0)>300 else '')
         return BusinessAnswer(f"💰 Keuangan {name}:\nPemasukan: {self.rupiah(r['income'])}\nPengeluaran: {self.rupiah(r['expense'])}\nSelisih: {self.rupiah(r['difference'])}\nJumlah transaksi: {r['count']}\nSumber: Dashboard + salinan TosBot (bukan saldo rekening)."+stale)
 
     def _documents_answer(self):
         r=self.get('documents')
-        return BusinessAnswer(f"📄 Dokumen terdaftar di dashboard: {r['count']}\nPenawaran: {r['offers']}\nInvoice: {r['invoices']}\nSumber: Dashboard + salinan TosBot.")
+        sync=r.get('snapshot')
+        warning='' if sync is None or (sync.get('available') and (sync.get('age_seconds') or 0)<=300) else '\n⚠️ Snapshot Telegram belum tersedia atau kedaluwarsa.'
+        return BusinessAnswer(f"📄 Dokumen terdaftar di dashboard: {r['count']}\nPenawaran: {r['offers']}\nInvoice: {r['invoices']}\nSumber: Dashboard + salinan TosBot."+warning)

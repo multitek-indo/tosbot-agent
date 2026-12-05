@@ -89,6 +89,15 @@ def initialize():
           category TEXT NOT NULL, note TEXT NOT NULL,
           ts INTEGER NOT NULL, created_at INTEGER NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS finance_requests (
+          actor TEXT NOT NULL, request_id TEXT NOT NULL, transaction_id INTEGER NOT NULL,
+          payload TEXT NOT NULL, PRIMARY KEY(actor,request_id)
+        );
+        CREATE TABLE IF NOT EXISTS finance_corrections (
+          id INTEGER PRIMARY KEY AUTOINCREMENT, transaction_id INTEGER NOT NULL,
+          actor TEXT NOT NULL, reason TEXT NOT NULL, before_json TEXT NOT NULL,
+          after_json TEXT NOT NULL, created_at INTEGER NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS web_documents (
           id INTEGER PRIMARY KEY AUTOINCREMENT,
           kind TEXT NOT NULL, number TEXT NOT NULL UNIQUE,

@@ -61,3 +61,46 @@ def test_missing_snapshot_is_explicit(tmp_path,monkeypatch):
     c=make_client(tmp_path,monkeypatch);login(c)
     r=c.get('/api/finance/report?scope=2026-12').json()
     assert r['count']==0 and r['snapshot']['available'] is False
+
+def test_historical_entry_retry_and_correction(tmp_path,monkeypatch):
+    c=make_client(tmp_path,monkeypatch);h=login(c)
+    from app import storage as st
+    data={'kind':'expense','amount':25000,'category':'Transport','note':'Bensin','date':'2026-11-30','request_id':'retry-same'}
+    one=c.post('/api/finance',json=data,headers=h)
+    assert one.status_code==200,one.text
+    fid=one.json()['id']
+    assert c.post('/api/finance',json=data,headers=h).json()['id']==fid
+    assert c.post('/api/finance',json={**data,'amount':50000},headers=h).status_code==409
+    assert c.post('/api/finance',json={**data,'date':'2026-02-30'},headers=h).status_code==400
+    r=c.get('/api/finance/report?scope=2026-11').json()
+    assert r['count']==1 and r['expense']==25000
+    expected={k:r['rows'][0][k] for k in ('kind','amount','category','note','ts')}
+    fix={**data,'date':'2026-12-01','amount':30000,'reason':'Koreksi bukti pembayaran','expected':expected}
+    assert c.put(f'/api/finance/{fid}',json=fix,headers=h).status_code==200
+    assert c.put(f'/api/finance/{fid}',json=fix,headers=h).status_code==409
+    assert c.get('/api/finance/report?scope=2026-11').json()['count']==0
+    assert c.get('/api/finance/report?scope=2026-12').json()['expense']==30000
+    with st.db() as con:
+        a=con.execute('SELECT * FROM finance_corrections').fetchone()
+        assert a['actor']=='admin' and a['reason']=='Koreksi bukti pembayaran'
+        assert con.execute('SELECT COUNT(*) FROM finance_corrections').fetchone()[0]==1
+
+
+def test_complete_business_search_and_document_counts(tmp_path,monkeypatch):
+    c=make_client(tmp_path,monkeypatch);h=login(c)
+    from app import storage as st
+    with st.db() as con:
+        con.executemany('INSERT INTO customers(name,created_at,updated_at) VALUES(?,?,?)',[(f'A Customer {i:04d}',0,0) for i in range(1501)])
+        cid=con.execute("INSERT INTO customers(name,created_at,updated_at) VALUES('Z Target',0,0)").lastrowid
+        jid=con.execute("INSERT INTO jobs(customer_id,machine,status,scheduled_date,created_at,updated_at) VALUES(?,'Old machine','baru','2026-12-05',0,0)",(cid,)).lastrowid
+        con.executemany("INSERT INTO jobs(customer_id,machine,status,created_at,updated_at) VALUES(?,'Other machine','selesai',0,0)",[(cid,)]*1501)
+        con.executemany("INSERT INTO web_documents(kind,number,customer,total,items_json,filename,created_at) VALUES('invoice',?,'X',1,'[]',?,0)",[(f'INV{i}',f'{i}.pdf') for i in range(401)])
+    monkeypatch.setenv('DASHBOARD_BRIDGE_TOKEN','x'*48)
+    key={'X-Tosbot-Bridge-Key':'x'*48}
+    assert c.get('/api/bridge/customers?q=Z%20Target',headers=key).json()['count']==1
+    assert c.get('/api/bridge/jobs?q=Old%20machine',headers=key).json()['count']==1
+    assert c.get('/api/bridge/jobs?status=active',headers=key).json()['count']==1
+    assert c.get(f'/api/bridge/jobs/{jid}',headers=key).json()['scheduled_date']=='2026-12-05'
+    assert c.get('/api/bridge/documents',headers=key).json()['invoices']==401
+    assert c.put(f'/api/jobs/{jid}',json={'customer_id':cid,'machine':'Corrected','scheduled_date':'2026-12-06'},headers=h).status_code==200
+    assert c.get(f'/api/bridge/jobs/{jid}',headers=key).json()['machine']=='Corrected'
