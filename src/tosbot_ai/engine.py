@@ -622,7 +622,7 @@ class Engine:
         text=normalize_create(text)
         fresh_doc = is_new_document_request(text)
         # Explicit finance requests must reach the existing AI NLU, even during invoice drafts.
-        finance_context=bool(re.search(r'\b(?:keuangan|pemasukan|pengeluaran|arus kas|laporan kas|saldo)\b',low))
+        finance_context=bool(re.search(r'\b(?:keuangan|pemasukan|pengeluaran|arus kas|laporan kas|saldo|piutang|tagihan|jatuh tempo|pelunasan|pembayaran invoice|invoice.*(?:lunas|dibayar|bayar))\b',low))
         if draft and not fresh_doc and not finance_context:
             header_fields = {}
             if draft.get('type') == 'invoice':
@@ -687,7 +687,7 @@ class Engine:
                 parsed=self.flow.interpret(text,draft,history)
             else:
                 parsed=self.ai.understand(text,history,draft)
-            if parsed.get('action') not in ('finance_add','finance_report','reminder_add','reminder_list'):
+            if parsed.get('action') not in ('finance_add','finance_report','receivables_report','reminder_add','reminder_list'):
                 parsed=self._fix_recipient(text,parsed,None if fresh_doc else draft)
                 parsed=improve_document_nlu(text,parsed,None if fresh_doc else draft)
             if fresh_doc and parsed.get('action') != 'document_create':
@@ -736,7 +736,14 @@ class Engine:
                 answer=(f'⚠️ Restart {name} dapat mengganggu layanan.\n'
                         f'Jika yakin, balas persis: KONFIRMASI RESTART {name}\n'
                         'Berlaku selama 90 detik. Untuk batal, balas "batal restart".')
-        elif action=='finance_add':answer=prepare_finance(self,d)
+        elif action=='receivables_report':
+            if self.business_bridge is None or not self.business_bridge.token:
+                answer='Laporan piutang membutuhkan integrasi Dashboard aktif.'
+            else:answer=self.business_bridge.receivables(d)
+        elif action=='finance_add':
+            if re.search(r'(?i)\b(?:invoice|faktur|piutang)\b',text):
+                answer='Untuk pembayaran invoice, gunakan menu Penawaran & invoice di Dashboard agar pemasukan dan piutang tidak tercatat dua kali.'
+            else:answer=prepare_finance(self,d)
         elif action=='finance_report':
             if self.business_bridge is not None and self.business_bridge.token:
                 try:d=freeze_report(d,datetime.now(self.s.tz))

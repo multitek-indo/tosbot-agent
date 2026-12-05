@@ -71,7 +71,11 @@ def read_report(f):
     rows = []
     def append(con, table, source):
         # Table names are fixed by callers; all filter values are parameters.
-        for row in con.execute('SELECT id,kind,amount,category,note,ts FROM ' + table + where, args):
+        current_where=where
+        if source=='dashboard':
+            current_where+=(' AND ' if current_where else ' WHERE ')+'id NOT IN (SELECT finance_id FROM finance_voids)'
+        linked={r[0] for r in con.execute("SELECT finance_id FROM invoice_payments WHERE finance_source='dashboard' AND voided_at IS NULL")} if source=='dashboard' else set()
+        for row in con.execute('SELECT id,kind,amount,category,note,ts FROM ' + table + current_where, args):
             r = dict(row)
             if r['kind'] not in ('income', 'expense'):
                 continue
@@ -80,6 +84,8 @@ def read_report(f):
             if f['q'] and f['q'].casefold() not in (str(r['category']) + ' ' + str(r['note'])).casefold():
                 continue
             r['source'] = source
+            if source=='dashboard':
+                r['invoice_linked']=r['id'] in linked
             rows.append(r)
     snapshot = {'available': False, 'age_seconds': None}
     try:

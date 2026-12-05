@@ -105,6 +105,33 @@ def initialize():
           total INTEGER NOT NULL, items_json TEXT NOT NULL,
           filename TEXT NOT NULL UNIQUE, created_at INTEGER NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS invoice_accounts (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          source TEXT NOT NULL, doc_id INTEGER NOT NULL, number TEXT NOT NULL,
+          customer TEXT NOT NULL, total INTEGER NOT NULL,
+          opening_paid INTEGER NOT NULL CHECK(opening_paid>=0 AND opening_paid<=total),
+          due_date TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL,
+          UNIQUE(source,number)
+        );
+        CREATE TABLE IF NOT EXISTS invoice_payments (
+          id INTEGER PRIMARY KEY AUTOINCREMENT, account_id INTEGER NOT NULL,
+          amount INTEGER NOT NULL CHECK(amount>0), ts INTEGER NOT NULL,
+          finance_source TEXT NOT NULL, finance_id INTEGER NOT NULL,
+          new_cash INTEGER NOT NULL CHECK(new_cash IN (0,1)),
+          request_id TEXT NOT NULL UNIQUE, payload TEXT NOT NULL,
+          note TEXT NOT NULL DEFAULT '', actor TEXT NOT NULL, created_at INTEGER NOT NULL,
+          voided_at INTEGER, void_reason TEXT NOT NULL DEFAULT '',
+          FOREIGN KEY(account_id) REFERENCES invoice_accounts(id)
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_invoice_payment_active_finance
+          ON invoice_payments(finance_source,finance_id) WHERE voided_at IS NULL;
+        CREATE TABLE IF NOT EXISTS finance_voids (
+          finance_id INTEGER PRIMARY KEY, actor TEXT NOT NULL,
+          reason TEXT NOT NULL, created_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS offer_conversions (
+          offer_id INTEGER PRIMARY KEY, invoice_id INTEGER NOT NULL UNIQUE
+        );
         CREATE TABLE IF NOT EXISTS events (
           id INTEGER PRIMARY KEY AUTOINCREMENT, actor TEXT NOT NULL,
           action TEXT NOT NULL, object_id TEXT NOT NULL DEFAULT '',
