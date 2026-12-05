@@ -89,6 +89,50 @@ inventory = {}
 for unit in units:
     inventory[unit] = run(['systemctl','show',unit,'--property=FragmentPath,DropInPaths,UnitFileState,ActiveState','--no-pager']).strip()
 
+# Allowlisted systemd directives for rebuilding installers. Environment values,
+# credentials, descriptions, arbitrary comments and inline shell commands with
+# recognizable secret patterns are never included automatically.
+allowed = {'After','Before','Wants','Requires','PartOf','WantedBy','RequiredBy',
+           'Type','User','Group','WorkingDirectory','EnvironmentFile',
+           'ExecStart','ExecStartPre','ExecStartPost','ExecStop',
+           'Restart','RestartSec','UMask','NoNewPrivileges','PrivateTmp',
+           'PrivateDevices','ProtectSystem','ProtectHome','ProtectKernelTunables',
+           'ProtectKernelModules','ProtectControlGroups','ProtectClock',
+           'RestrictSUIDSGID','RestrictAddressFamilies','ReadWritePaths',
+           'ReadOnlyPaths','InaccessiblePaths','RuntimeDirectory','StateDirectory',
+           'MemoryMax','TasksMax','TimeoutStartSec','TimeoutStopSec',
+           'OnCalendar','OnBootSec','OnUnitActiveSec','OnUnitInactiveSec',
+           'AccuracySec','Persistent','Unit','RandomizedDelaySec'}
+for unit in units:
+    raw = run(['systemctl','cat',unit,'--no-pager'])
+    lines = []
+    envkeys = set()
+    # Join continuation lines before applying the directive allowlist.
+    for line in re.sub(r'\\\n[ \t]*', ' ', raw).splitlines():
+        line = line.strip()
+        if line.startswith('[') and line.endswith(']'):
+            lines.append(line)
+            continue
+        if '=' not in line or line.startswith(('#',';')):
+            continue
+        key, value = line.split('=',1)
+        key = key.strip()
+        if key == 'Environment':
+            # Names only, deliberately omit all values.
+            envkeys.update(re.findall(r'(?:^|[\s"])(([A-Z_][A-Z0-9_]*))=',value))
+        elif key in allowed:
+            if any(p.search(line) for p in patterns) or re.search(r'(?i)(?:--(?:token|password|secret|api-key)(?:=|\s)|(?:TOKEN|PASSWORD|SECRET|API_KEY)=)',line):
+                flags.append('unit-directive:' + unit + ':' + key)
+            else:
+                lines.append(line)
+    if envkeys:
+        lines.append('# Environment key names only: ' + ', '.join(sorted({a for a,b in envkeys})))
+    if lines:
+        dest = stage / 'unit-directives' / (unit + '.txt')
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text('\n'.join(lines) + '\n')
+        manifest.append({'path':str(dest.relative_to(stage)), 'origin':'systemctl cat (allowlisted directives)', 'sha256':hashlib.sha256(dest.read_bytes()).hexdigest(), 'bytes':dest.stat().st_size})
+
 # Installed distribution names and versions only; no pip URLs or credentials.
 packages = {}
 for name, exe in [('agent','/opt/tosbot-ai/venv/bin/python'),('dashboard','/opt/tosbot-dashboard/venv/bin/python')]:
