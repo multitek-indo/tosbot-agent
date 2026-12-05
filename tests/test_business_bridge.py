@@ -50,7 +50,8 @@ def test_deterministic_questions_and_photo_selection():
     choices=bridge.answer('tampilkan foto servis')
     assert 'Pilih ID' in choices.text and not choices.photos
     assert 'PT ANUGERAH' in bridge.answer('daftar pelanggan').text
-    assert '200.000' in bridge.answer('cek keuangan hari ini').text
+    assert bridge.answer('cek keuangan hari ini') is None  # Natural language goes to AI NLU.
+    assert '200.000' in bridge.answer('/keuangan').text
     assert '2' in bridge.answer('jumlah invoice').text
     assert bridge.answer('buat penawaran ke PT ABC') is None
     assert bridge.answer('sudo rm /tmp/data') is None

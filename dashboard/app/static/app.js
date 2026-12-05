@@ -31,7 +31,52 @@ async function showJobs(){
 }
 
 async function showDocuments(){const [docs,profile]=await Promise.all([api('/documents'),api('/document-settings')]);S.documents=docs;const warning=profile.missing.length?`<div class="source-note"><b>Profil dokumen belum lengkap:</b> ${profile.missing.map(esc).join(', ')}. Lengkapi <code>/etc/tosbot-dashboard/dashboard.env</code> dan aset logo/tanda tangan sebelum membuat PDF.</div>`:'';$('#view').innerHTML=pageHeader('ADMINISTRASI BISNIS','Penawaran & invoice','Dokumen web dibuat dengan mesin PDF TosBot v1.12.1.',`<button class="btn-primary" data-action="newdocument">+ Buat dokumen</button>`)+warning+`<div class="source-note"><b>Dokumen dari Telegram:</b> ditampilkan sebagai salinan read-only. Dokumen baru lewat web disimpan terpisah; belum otomatis muncul di chat TosBot.</div>`+table(['Nomor','Pelanggan','Jenis','Tanggal','Nilai','Sumber','PDF'],S.documents.map(d=>`<tr><td class="primary">${esc(d.number)}</td><td>${esc(d.customer)}</td><td>${d.kind==='invoice'?'Invoice':'Penawaran'}</td><td>${ts(d.created_at)}</td><td class="primary">${idr(d.total)}</td><td><span class="badge-source">${d.source==='telegram'?'Telegram':'Dashboard'}</span></td><td><a class="mini-btn" href="${esc(d.download)}" download>Unduh PDF</a></td></tr>`))}
-async function showFinance(){const rows=await api('/finance');const sums={income:0,expense:0};rows.forEach(r=>{if(sums[r.kind]!==undefined)sums[r.kind]+=Number(r.amount)});$('#view').innerHTML=pageHeader('LAPORAN KEUANGAN','Keuangan','Pencatatan pemasukan dan pengeluaran, termasuk salinan dari Telegram.',`<button class="btn-primary" data-action="newmoney">+ Catat transaksi</button>`)+`<div class="totals-row"><div class="total-chip"><small>Total pemasukan (data tampil)</small><strong>${idr(sums.income)}</strong></div><div class="total-chip"><small>Total pengeluaran (data tampil)</small><strong>${idr(sums.expense)}</strong></div><div class="total-chip"><small>Selisih</small><strong>${idr(sums.income-sums.expense)}</strong></div></div><div class="source-note">Total di atas dihitung dari transaksi yang tampil (maks. 500 terbaru), bukan laporan akuntansi resmi. Chatbot menampilkan jumlah pemasukan/pengeluaran dari sumber yang sama saat bridge aktif; transaksi baru dari Telegram tetap menunggu sinkronisasi.</div>`+table(['Tanggal','Jenis','Kategori','Keterangan','Nilai','Sumber'],rows.map(r=>`<tr><td>${ts(r.ts)}</td><td>${r.kind==='income'?'Pemasukan':'Pengeluaran'}</td><td class="primary">${esc(r.category)}</td><td>${esc(r.note)}</td><td class="primary">${idr(r.amount)}</td><td><span class="badge-source">${r.source==='telegram'?'Telegram':'Dashboard'}</span></td></tr>`))}
+const financeState={filters:{},offset:0,request:0,limit:100};
+function financeParams(extra={}){return new URLSearchParams({...financeState.filters,...extra}).toString()}
+async function financeDownload(fmt){
+ const r=await fetch('/api/finance/export/'+fmt+'?'+financeParams(),{credentials:'same-origin'});
+ if(r.status===401){location.href='/';return}
+ if(!r.ok){let d=await r.json().catch(()=>({}));throw Error(d.detail||'Ekspor gagal')}
+ const url=URL.createObjectURL(await r.blob()),a=document.createElement('a');
+ a.href=url;a.download='laporan-keuangan.'+fmt;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+async function showFinance(){
+ const seq=++financeState.request, f=financeState.filters;
+ const d=await api('/finance/report?'+financeParams({limit:financeState.limit,offset:financeState.offset}));
+ if(S.view!=='finance'||seq!==financeState.request)return;
+ if(financeState.offset>=d.count&&financeState.offset>0){financeState.offset=0;return showFinance()}
+ const opt=(v,label,k)=>'<option value="'+v+'" '+((f[k]||'')===v?'selected':'')+'>'+label+'</option>';
+ $('#view').innerHTML=pageHeader('LAPORAN KEUANGAN','Keuangan','Pencatatan pemasukan dan pengeluaran, termasuk salinan dari Telegram.',`<button class="btn-light" id="finance-xlsx">Unduh Excel</button><button class="btn-light" id="finance-pdf">Unduh PDF</button><button class="btn-primary" data-action="newmoney">+ Catat transaksi</button>`)
+ +`<div class="panel"><div class="panel-body"><form id="finance-filter"><div class="form-grid">
+ <label>Periode cepat<select name="scope">${opt('','Semua / rentang tanggal','scope')}${opt('today','Hari ini','scope')}${opt('month','Bulan ini','scope')}</select></label>
+ <label>Bulan dan tahun<input type="month" name="month" value="${esc(/^\d{4}-\d{2}$/.test(f.scope||'')?f.scope:'')}"></label>
+ <label>Dari tanggal<input type="date" name="start_date" value="${esc(f.start_date||'')}"></label>
+ <label>Sampai tanggal<input type="date" name="end_date" value="${esc(f.end_date||'')}"></label>
+ <label>Jenis<select name="kind">${opt('','Semua jenis','kind')}${opt('income','Pemasukan','kind')}${opt('expense','Pengeluaran','kind')}</select></label>
+ <label>Sumber<select name="source">${opt('','Semua sumber','source')}${opt('telegram','Telegram','source')}${opt('dashboard','Dashboard','source')}</select></label>
+ <label>Kategori (persis)<input name="category" maxlength="120" value="${esc(f.category||'')}" placeholder="Contoh: transportasi"></label>
+ <label>Cari keterangan / kategori<input name="q" maxlength="200" value="${esc(f.q||'')}" placeholder="Contoh: Jack A4S"></label>
+ </div><div class="page-actions"><button class="btn-primary" type="submit">Terapkan filter</button><button class="btn-light" type="button" id="finance-reset">Reset filter</button></div></form></div></div>
+ <div class="totals-row"><div class="total-chip"><small>Total pemasukan (hasil filter)</small><strong>${idr(d.income)}</strong></div><div class="total-chip"><small>Total pengeluaran (hasil filter)</small><strong>${idr(d.expense)}</strong></div><div class="total-chip"><small>Selisih arus kas</small><strong>${idr(d.difference)}</strong></div><div class="total-chip"><small>Transaksi</small><strong>${nf(d.count)}</strong></div></div>
+ <div class="source-note">Total dan ekspor mencakup seluruh hasil filter, bukan hanya halaman ini. ${esc(f.source==='dashboard'?'Hanya sumber Dashboard.':snapInfo(d.snapshot))} ${d.snapshot?.available&&d.snapshot.age_seconds>300&&f.source!=='dashboard'?'PERINGATAN: snapshot lebih dari 5 menit.':''} Bukan saldo rekening.</div>`
+ +table(['Tanggal','Jenis','Kategori','Keterangan','Nilai','Sumber'],d.rows.map(r=>`<tr><td>${ts(r.ts)}</td><td>${r.kind==='income'?'Pemasukan':'Pengeluaran'}</td><td class="primary">${esc(r.category)}</td><td>${esc(r.note)}</td><td class="primary">${idr(r.amount)}</td><td><span class="badge-source">${r.source==='telegram'?'Telegram':'Dashboard'}</span></td></tr>`))
+ +`<div class="page-actions"><small>${d.count?nf(d.offset+1):'0'}–${nf(Math.min(d.offset+d.rows.length,d.count))} dari ${nf(d.count)}</small><button class="btn-light" id="finance-prev" ${d.offset===0?'disabled':''}>Sebelumnya</button><button class="btn-light" id="finance-next" ${d.offset+d.rows.length>=d.count?'disabled':''}>Berikutnya</button></div>`;
+ const form=$('#finance-filter'), select=form.elements.scope, month=form.elements.month, start=form.elements.start_date,end=form.elements.end_date;
+ select.onchange=()=>{if(select.value){month.value='';start.value='';end.value=''}};
+ month.onchange=()=>{if(month.value){select.value='';start.value='';end.value=''}};
+ start.onchange=end.onchange=()=>{if(start.value||end.value){select.value='';month.value=''}};
+ form.onsubmit=async e=>{e.preventDefault();const next=Object.fromEntries(new FormData(form));
+  if(next.start_date&&next.end_date&&next.start_date>next.end_date){message('Tanggal awal melebihi tanggal akhir',true);return}
+  next.scope=next.month||next.scope||'all';delete next.month;
+  if(next.scope!=='all'){next.start_date='';next.end_date=''}
+  financeState.filters=Object.fromEntries(Object.entries(next).filter(([,v])=>v&&v!=='all'));financeState.offset=0;
+  try{await showFinance()}catch(err){message(err.message,true)}
+ };
+ $('#finance-reset').onclick=()=>{financeState.filters={};financeState.offset=0;showFinance().catch(e=>message(e.message,true))};
+ $('#finance-prev').onclick=()=>{financeState.offset=Math.max(0,d.offset-d.limit);showFinance().catch(e=>message(e.message,true))};
+ $('#finance-next').onclick=()=>{financeState.offset=d.offset+d.limit;showFinance().catch(e=>message(e.message,true))};
+ for(const fmt of ['xlsx','pdf'])$('#finance-'+fmt).onclick=async e=>{const b=e.currentTarget;b.disabled=true;try{await financeDownload(fmt)}catch(err){message(err.message,true)}finally{b.disabled=false}};
+}
 async function showReminders(){const r=await api('/reminders');$('#view').innerHTML=pageHeader('AGENDA','Pengingat TosBot','Salinan pengingat yang dicatat melalui Telegram.',`<button class="btn-light" data-action="refresh">↻ Segarkan</button>`)+`<div class="source-note">Pengingat saat ini read-only dari Telegram. Tambah atau ubah jadwal melalui TosBot agar tidak terjadi duplikasi notifikasi.</div>`+table(['ID','Pengingat','Jadwal','Status'],r.map(x=>`<tr><td>#${x.id}</td><td class="primary">${esc(x.title)}</td><td>${ts(x.due)}</td><td>${esc(x.state)}</td></tr>`))}
 async function showServer(){const s=await api('/server');const gb=n=>(Number(n)/1073741824).toFixed(2)+' GB';$('#view').innerHTML=pageHeader('SERVER MONITORING','Kondisi VPS','Statistik sistem saat ini (read-only).',`<button class="btn-light" data-action="refresh">↻ Segarkan</button>`)+`<div class="system-grid"><div class="metric-card"><small>CPU terpakai</small><b>${nf(s.cpu_percent)}%</b>${meter('CPU',s.cpu_percent)}</div><div class="metric-card"><small>RAM terpakai</small><b>${gb(s.ram_used)}</b><p>Dari ${gb(s.ram_total)}</p>${meter('RAM',s.ram_percent)}</div><div class="metric-card"><small>Disk terpakai</small><b>${gb(s.disk_used)}</b><p>Dari ${gb(s.disk_total)}</p>${meter('Disk',s.disk_percent)}</div></div><div class="panel"><div class="panel-h"><h2>Informasi layanan</h2></div><div class="panel-body"><div class="list-row"><div class="list-main"><b>Hostname</b></div><div class="list-value">${esc(s.hostname)}</div></div><div class="list-row"><div class="list-main"><b>Service tosbot-ai</b></div><div class="list-value">${esc(s.service)}</div></div><div class="list-row"><div class="list-main"><b>Uptime server</b></div><div class="list-value">${nf(Math.floor(s.uptime_seconds/86400))} hari</div></div><div class="list-row"><div class="list-main"><b>Sinkronisasi data Telegram</b></div><div class="list-value">${s.snapshot.available?Math.floor(s.snapshot.age_seconds/60)+' menit lalu':'Belum tersedia'}</div></div></div></div><div class="source-note">Panel web tidak mengeksekusi perintah root Linux. Operasi administrator tetap dipisahkan dari dashboard demi keamanan.</div>`}
 

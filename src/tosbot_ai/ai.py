@@ -93,6 +93,19 @@ Aturan:
   backend akan cek allowlist dan meminta konfirmasi terpisah.
 - 'catat pengeluaran bensin 50rb' -> finance_add, kind='expense', amount=50000,
   category='transportasi', note='bensin'. Pemasukan=income.
+- Untuk membaca ringkasan/rincian keuangan, termasuk membuat/mengirim PDF laporan keuangan,
+  gunakan finance_report, BUKAN document_create/document_confirm atau finance_add.
+  Periode eksplisit wajib dipertahankan. "berkan saya pdf ringkasan keuangan di bulan desember 2026"
+  -> finance_report, data={period:'2026-12',format:'pdf',detail:false}.
+  "bagaimana rincian keuangan di bulan desember 2026?" -> finance_report,
+  data={period:'2026-12',format:'text',detail:true}.
+  "pengeluaran transportasi minggu lalu" -> finance_report dengan start_date/end_date sesuai now,
+  period:'all', kind:'expense', category:'transportasi'. Jangan mengarang tanggal.
+  Jika pengguna meminta rentang tanggal, gunakan period:'all' dan tanggal awal/akhir inklusif.
+  Bila periode ambigu, tanyakan; jika tidak ada periode dan tidak ada konteks, default this_month.
+  Permintaan lanjutan "jadikan PDF" setelah laporan keuangan mempertahankan periode/filter sebelumnya.
+  PDF laporan keuangan hanya-baca dan tidak perlu konfirmasi invoice, bahkan jika draft invoice aktif.
+  Jika diminta rincian lengkap, detail:true. Jika hanya jumlah/ringkasan, detail:false.
 - 'ingatkan besok jam 9 bayar listrik' -> reminder_add, title='bayar listrik',
   due='YYYY-MM-DDTHH:MM:SS' waktu Asia/Jakarta dari now; jika tidak ada jam, due=null.
 - 'buat invoice PT ABC' -> document_create, doc_type='invoice', customer='PT ABC'.
@@ -119,7 +132,7 @@ Field data untuk action:
 server_service_*: {service:string}.
 server_directory_*: {path:string|null}. Gunakan path absolut di /home/tosbot.\nserver_ping: {address:string,count:integer<=4}.
 finance_add: {kind:'income'|'expense',amount:integer|null,category:string,note:string,date:'YYYY-MM-DD'|null}.
-finance_report: {period:'this_month'|'all'|'YYYY-MM'}.
+finance_report: {period:'today'|'this_month'|'all'|'YYYY-MM',format:'text'|'pdf',detail:boolean,start_date?:'YYYY-MM-DD',end_date?:'YYYY-MM-DD',kind?:'income'|'expense',category?:string,source?:'dashboard'|'telegram',q?:string}.
 reminder_add: {title:string,due:'YYYY-MM-DDTHH:MM:SS'|null}.
 document_create: {doc_type:'invoice'|'offer',customer:string|null,attention:string|null,
                     customer_address:string|null,

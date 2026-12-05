@@ -191,6 +191,7 @@ def _process_group(update:dict,tg:Telegram,s:Settings,group_assistant:GroupAssis
                 trusted_routers[chat_id]=(TrustedGroupTerminal(s,db,chat_id),
                     Engine(replace(s,owner_id=chat_id),db))
             terminal, engine=trusted_routers[chat_id]
+            engine.business_bridge=business_bridge
             doc=None
             if reply_only:
                 # A conversational Reply may continue draft/PDF workflows, but
@@ -207,7 +208,10 @@ def _process_group(update:dict,tg:Telegram,s:Settings,group_assistant:GroupAssis
             tg.say(chat_id,reply,reply_to_message_id=msg.get('message_id'),
                    message_thread_id=msg.get('message_thread_id'))
             if doc is not None:
-                tg.file(chat_id,doc)
+                if doc.parent.name=='.finance-reports':
+                    try:tg.file(chat_id,doc)
+                    finally:doc.unlink(missing_ok=True)
+                else:tg.file(chat_id,doc)
         else:
             reply=group_assistant.handle(clean,chat_id,user['id'],msg.get('message_thread_id'))
             tg.say(chat_id,reply,reply_to_message_id=msg.get('message_id'),
@@ -258,9 +262,15 @@ def process_update(update:dict,tg:Telegram,engine:Engine,s:Settings,terminal:Ter
             if found is not None:
                 _send_business_answer(tg,business_bridge,found,chat_id,msg.get('message_id'))
                 return
+        if isinstance(engine,Engine):
+            engine.business_bridge=business_bridge
         reply,doc=engine.handle(text)
-        tg.say(chat_id,reply)
-        if doc is not None:tg.file(chat_id,doc)
+        try:
+            tg.say(chat_id,reply)
+            if doc is not None:tg.file(chat_id,doc)
+        finally:
+            if doc is not None and doc.parent.name=='.finance-reports':
+                doc.unlink(missing_ok=True)
     except Exception:
         # Avoid logging exception strings/tracebacks containing bot-token URLs.
         log.error('handler error (details suppressed to protect Telegram token)')
