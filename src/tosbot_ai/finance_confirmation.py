@@ -57,14 +57,20 @@ def _payload(engine,d):
     return dict(kind=kind,amount=amount,category=category,note=note,ts=int(now.timestamp()),date=now.date().isoformat())
 
 
-def _preview(code,p):
+class FinancePreview(str):
+    """Display text with internal proposal identity, never expose code to user."""
+    def __new__(cls,text,code):
+        obj=super().__new__(cls,text)
+        obj.code=code
+        return obj
+
+
+def _preview(code,p,prefix=''):
     rupiah='Rp'+f"{p['amount']:,}".replace(',','.')
-    return (f"📝 Rancangan transaksi (BELUM dicatat)\n"
+    return FinancePreview(prefix+f"📝 Rancangan transaksi (BELUM dicatat)\n"
             f"Jenis: {'Pemasukan' if p['kind']=='income' else 'Pengeluaran'}\n"
             f"Nominal: {rupiah}\nTanggal: {p['date']}\nKategori: {p['category']}\nCatatan: {p['note']}\n\n"
-            f"Jika benar, kirim /konfirmasiuang {code}\n"
-            f"Jika salah, /bataluang {code} lalu kirim rincian yang benar.\n"
-            "Berlaku 15 menit; 'iya' atau 'oke' tidak mencatat uang.")
+            "Periksa rincian, lalu tekan Simpan atau Batal. Berlaku 15 menit.",code)
 
 
 def _pending(con,owner,now):
@@ -86,7 +92,7 @@ def prepare_finance(engine,d):
             keys=('kind','amount','category','note','date')
             if all(old[k]==p[k] for k in keys):
                 return _preview(pending['code'],old)
-            return "Masih ada rancangan transaksi belum dikonfirmasi. Selesaikan atau batalkan terlebih dahulu:\n\n"+_preview(pending['code'],old)
+            return _preview(pending['code'],old,"Masih ada rancangan transaksi. Simpan atau batalkan terlebih dahulu:\n\n")
         code=secrets.token_hex(4)
         while con.execute('SELECT 1 FROM finance_proposals WHERE owner=? AND code=?',(owner,code)).fetchone():
             code=secrets.token_hex(4)
@@ -101,7 +107,7 @@ def handle_finance_control(engine,text):
     confirm,cancel,status,arg=m.groups()
     code=(arg or '').strip().lower()
     if not status and not CODE.fullmatch(code):
-        return 'Gunakan /konfirmasiuang KODE atau /bataluang KODE. Lihat /transaksitertunda.'
+        return 'Ketik transaksi tertunda untuk menampilkan kembali tombol Simpan dan Batal.'
     if status and code:
         return 'Gunakan /transaksitertunda tanpa parameter.'
     con=_connection(engine);owner=engine.s.owner_id;now=int(time.time())

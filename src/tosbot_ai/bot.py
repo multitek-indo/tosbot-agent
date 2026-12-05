@@ -11,6 +11,8 @@ from .storage import Store
 from .terminal import Terminal, TrustedGroupTerminal
 from .group import GroupAssistant
 from .business_bridge import BusinessBridge
+from .finance_confirmation import FinancePreview, handle_finance_control
+from types import SimpleNamespace
 import re
 from dataclasses import replace
 
@@ -29,7 +31,7 @@ class Telegram:
         return result['result']
 
     def say(self,chat_id:int,body:str,reply_to_message_id:int|None=None,
-            message_thread_id:int|None=None):
+            message_thread_id:int|None=None, reply_markup=None):
         for offset in range(0,len(body),3700):
             payload={'chat_id':chat_id,'text':body[offset:offset+3700],
                      'disable_web_page_preview':True}
@@ -38,6 +40,8 @@ class Telegram:
                                              'allow_sending_without_reply':True}
             if message_thread_id is not None:
                 payload['message_thread_id']=message_thread_id
+            if reply_markup is not None and offset+3700>=len(body):
+                payload['reply_markup']=reply_markup
             self.call('sendMessage',payload)
 
     def file(self,chat_id:int,path:Path):
@@ -61,7 +65,53 @@ class Telegram:
         if not r.json().get('ok'):raise RuntimeError('Telegram gagal mengirim foto servis')
 
     def poll(self,offset):
-        return self.call('getUpdates',{'offset':offset,'timeout':25,'limit':30,'allowed_updates':['message']})
+        return self.call('getUpdates',{'offset':offset,'timeout':25,'limit':30,'allowed_updates':['message','callback_query']})
+
+
+def _say_finance_aware(tg,chat_id,reply,**kwargs):
+    if isinstance(reply,FinancePreview):
+        kwargs['reply_markup']={'inline_keyboard':[[
+            {'text':'✅ Simpan','callback_data':'fin:save:'+reply.code},
+            {'text':'❌ Batal','callback_data':'fin:cancel:'+reply.code}]]}
+    tg.say(chat_id,str(reply),**kwargs)
+
+
+def _finance_callback(update,tg,engine,s,db=None,bot_user_id=0):
+    cb=update.get('callback_query')
+    if not isinstance(cb,dict):return
+    cid=cb.get('id')
+    if not isinstance(cid,str):return
+    def ack(text):
+        try:tg.call('answerCallbackQuery',{'callback_query_id':cid,'text':text[:180]})
+        except Exception:log.warning('callback acknowledgement failed')
+    data=cb.get('data')
+    m=re.fullmatch(r'fin:(save|cancel):([0-9a-f]{8})',data) if isinstance(data,str) else None
+    msg=cb.get('message') or {}
+    chat=msg.get('chat') or {};user=cb.get('from') or {};chat_id=chat.get('id')
+    sender=msg.get('from') or {}
+    if not m or not isinstance(chat_id,int) or not isinstance(user.get('id'),int) or user.get('is_bot') or sender.get('is_bot') is not True or (bot_user_id and sender.get('id')!=bot_user_id):
+        ack('Tombol tidak berlaku.');return
+    private=chat.get('type')=='private' and chat_id==s.owner_id==user['id']
+    group=(chat.get('type') in ('group','supergroup') and getattr(s,'groups_enabled',False)
+           and getattr(s,'trusted_group_admin',False) and chat_id in getattr(s,'allowed_group_ids',()))
+    if not (private or group):
+        ack('Tombol tidak berlaku di chat ini.');return
+    try:
+        scoped=SimpleNamespace(db=engine.db if private else db,s=SimpleNamespace(owner_id=chat_id))
+        if scoped.db is None:raise RuntimeError('store unavailable')
+        command='/konfirmasiuang ' if m[1]=='save' else '/bataluang '
+        reply=handle_finance_control(scoped,command+m[2])
+    except Exception:
+        log.warning('finance callback failed')
+        ack('Belum dapat diproses. Coba lagi.');return
+    ack('Diproses. Lihat hasil transaksi.')
+    try:
+        tg.call('editMessageText',{'chat_id':chat_id,'message_id':msg['message_id'],'text':reply,
+                                  'reply_markup':{'inline_keyboard':[]}})
+    except Exception:
+        # Commit may already have succeeded: never create another transaction.
+        try:tg.say(chat_id,reply,message_thread_id=msg.get('message_thread_id'))
+        except Exception:log.warning('finance receipt delivery failed')
 
 
 def _group_addressed(text: str, entities: list, bot_username: str) -> tuple[bool,str]:
@@ -206,7 +256,7 @@ def _process_group(update:dict,tg:Telegram,s:Settings,group_assistant:GroupAssis
                 reply=terminal.handle(clean,user['id'])
                 if reply is None:
                     reply,doc=engine.handle(clean)
-            tg.say(chat_id,reply,reply_to_message_id=msg.get('message_id'),
+            _say_finance_aware(tg,chat_id,reply,reply_to_message_id=msg.get('message_id'),
                    message_thread_id=msg.get('message_thread_id'))
             if doc is not None:
                 if doc.parent.name=='.finance-reports':
@@ -229,6 +279,9 @@ def process_update(update:dict,tg:Telegram,engine:Engine,s:Settings,terminal:Ter
                    group_assistant:GroupAssistant|None=None,bot_username:str='',
                    db:Store|None=None,trusted_routers:dict|None=None,bot_user_id:int=0,
                    business_bridge:BusinessBridge|None=None):
+    if 'callback_query' in update:
+        _finance_callback(update,tg,engine,s,db,bot_user_id)
+        return
     msg=update.get('message') or {}
     if not msg:return
     user=msg.get('from') or {}
@@ -275,7 +328,7 @@ def process_update(update:dict,tg:Telegram,engine:Engine,s:Settings,terminal:Ter
         else:
             reply,doc=engine.handle(text)
         try:
-            tg.say(chat_id,reply)
+            _say_finance_aware(tg,chat_id,reply)
             if doc is not None:tg.file(chat_id,doc)
         finally:
             if doc is not None and doc.parent.name=='.finance-reports':

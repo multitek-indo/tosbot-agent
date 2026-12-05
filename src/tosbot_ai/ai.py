@@ -95,7 +95,7 @@ Aturan:
   category='transportasi', note='bensin'. Pemasukan=income.
   finance_add hanya untuk permintaan eksplisit mencatat SATU transaksi, bukan pertanyaan,
   simulasi, perkiraan, pembatalan, atau cerita mengenai transaksi. Jika beberapa transaksi,
-  minta rincian satu per satu. Backend membuat rancangan; konfirmasi kode wajib sebelum pencatatan.
+  minta rincian satu per satu. Backend membuat rancangan; tombol Simpan wajib sebelum pencatatan.
   Jangan menganggap 'iya' atau 'oke' sebagai perintah mencatat uang.
 - Untuk membaca ringkasan/rincian keuangan, termasuk membuat/mengirim PDF laporan keuangan,
   gunakan finance_report, BUKAN document_create/document_confirm atau finance_add.

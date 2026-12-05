@@ -22,7 +22,7 @@
     ],
     [
       "💰 \"Catat pengeluaran bensin 50 ribu\", \"Laporan keuangan bulan ini\", \"Kirim PDF ringkasan keuangan Desember 2026\".",
-      "💰 \"Catat pengeluaran bensin 50 ribu\" (periksa rancangan, lalu /konfirmasiuang KODE), \"Laporan keuangan bulan ini\", \"Kirim PDF ringkasan keuangan Desember 2026\"."
+      "💰 \"Catat pengeluaran bensin 50 ribu\" (periksa rancangan, tekan Simpan atau Batal), \"Laporan keuangan bulan ini\", \"Kirim PDF ringkasan keuangan Desember 2026\"."
     ]
   ],
   "finance_reports.py": [
@@ -62,7 +62,41 @@
   "ai.py": [
     [
       "  category='transportasi', note='bensin'. Pemasukan=income.",
-      "  category='transportasi', note='bensin'. Pemasukan=income.\n  finance_add hanya untuk permintaan eksplisit mencatat SATU transaksi, bukan pertanyaan,\n  simulasi, perkiraan, pembatalan, atau cerita mengenai transaksi. Jika beberapa transaksi,\n  minta rincian satu per satu. Backend membuat rancangan; konfirmasi kode wajib sebelum pencatatan.\n  Jangan menganggap 'iya' atau 'oke' sebagai perintah mencatat uang."
+      "  category='transportasi', note='bensin'. Pemasukan=income.\n  finance_add hanya untuk permintaan eksplisit mencatat SATU transaksi, bukan pertanyaan,\n  simulasi, perkiraan, pembatalan, atau cerita mengenai transaksi. Jika beberapa transaksi,\n  minta rincian satu per satu. Backend membuat rancangan; tombol Simpan wajib sebelum pencatatan.\n  Jangan menganggap 'iya' atau 'oke' sebagai perintah mencatat uang."
+    ]
+  ],
+  "bot.py": [
+    [
+      "from .business_bridge import BusinessBridge",
+      "from .business_bridge import BusinessBridge\nfrom .finance_confirmation import FinancePreview, handle_finance_control\nfrom types import SimpleNamespace"
+    ],
+    [
+      "            message_thread_id:int|None=None):\n        for offset",
+      "            message_thread_id:int|None=None, reply_markup=None):\n        for offset"
+    ],
+    [
+      "            self.call('sendMessage',payload)",
+      "            if reply_markup is not None and offset+3700>=len(body):\n                payload['reply_markup']=reply_markup\n            self.call('sendMessage',payload)"
+    ],
+    [
+      "'allowed_updates':['message']",
+      "'allowed_updates':['message','callback_query']"
+    ],
+    [
+      "def _group_addressed(",
+      "def _say_finance_aware(tg,chat_id,reply,**kwargs):\n    if isinstance(reply,FinancePreview):\n        kwargs['reply_markup']={'inline_keyboard':[[\n            {'text':'✅ Simpan','callback_data':'fin:save:'+reply.code},\n            {'text':'❌ Batal','callback_data':'fin:cancel:'+reply.code}]]}\n    tg.say(chat_id,str(reply),**kwargs)\n\n\ndef _finance_callback(update,tg,engine,s,db=None,bot_user_id=0):\n    cb=update.get('callback_query')\n    if not isinstance(cb,dict):return\n    cid=cb.get('id')\n    if not isinstance(cid,str):return\n    def ack(text):\n        try:tg.call('answerCallbackQuery',{'callback_query_id':cid,'text':text[:180]})\n        except Exception:log.warning('callback acknowledgement failed')\n    data=cb.get('data')\n    m=re.fullmatch(r'fin:(save|cancel):([0-9a-f]{8})',data) if isinstance(data,str) else None\n    msg=cb.get('message') or {}\n    chat=msg.get('chat') or {};user=cb.get('from') or {};chat_id=chat.get('id')\n    sender=msg.get('from') or {}\n    if not m or not isinstance(chat_id,int) or not isinstance(user.get('id'),int) or user.get('is_bot') or sender.get('is_bot') is not True or (bot_user_id and sender.get('id')!=bot_user_id):\n        ack('Tombol tidak berlaku.');return\n    private=chat.get('type')=='private' and chat_id==s.owner_id==user['id']\n    group=(chat.get('type') in ('group','supergroup') and getattr(s,'groups_enabled',False)\n           and getattr(s,'trusted_group_admin',False) and chat_id in getattr(s,'allowed_group_ids',()))\n    if not (private or group):\n        ack('Tombol tidak berlaku di chat ini.');return\n    try:\n        scoped=SimpleNamespace(db=engine.db if private else db,s=SimpleNamespace(owner_id=chat_id))\n        if scoped.db is None:raise RuntimeError('store unavailable')\n        command='/konfirmasiuang ' if m[1]=='save' else '/bataluang '\n        reply=handle_finance_control(scoped,command+m[2])\n    except Exception:\n        log.warning('finance callback failed')\n        ack('Belum dapat diproses. Coba lagi.');return\n    ack('Diproses. Lihat hasil transaksi.')\n    try:\n        tg.call('editMessageText',{'chat_id':chat_id,'message_id':msg['message_id'],'text':reply,\n                                  'reply_markup':{'inline_keyboard':[]}})\n    except Exception:\n        # Commit may already have succeeded: never create another transaction.\n        try:tg.say(chat_id,reply,message_thread_id=msg.get('message_thread_id'))\n        except Exception:log.warning('finance receipt delivery failed')\n\n\ndef _group_addressed("
+    ],
+    [
+      "            tg.say(chat_id,reply,reply_to_message_id=msg.get('message_id'),\n                   message_thread_id=msg.get('message_thread_id'))\n            if doc is not None:",
+      "            _say_finance_aware(tg,chat_id,reply,reply_to_message_id=msg.get('message_id'),\n                   message_thread_id=msg.get('message_thread_id'))\n            if doc is not None:"
+    ],
+    [
+      "    msg=update.get('message') or {}\n    if not msg:return",
+      "    if 'callback_query' in update:\n        _finance_callback(update,tg,engine,s,db,bot_user_id)\n        return\n    msg=update.get('message') or {}\n    if not msg:return"
+    ],
+    [
+      "            tg.say(chat_id,reply)\n            if doc is not None:tg.file(chat_id,doc)",
+      "            _say_finance_aware(tg,chat_id,reply)\n            if doc is not None:tg.file(chat_id,doc)"
     ]
   ]
 }

@@ -2,9 +2,10 @@
 
 An AI finance_add plan now creates a local 15-minute proposal rather than a
 financial transaction. The exact preview displays date, category, amount and
-note. Confirm with /konfirmasiuang CODE, cancel with /bataluang CODE, or
-recover the active preview using /transaksitertunda. Natural-language
-"konfirmasi transaksi CODE" is also supported. Confirmation writes the finance
+note. Confirm with the Telegram inline **Simpan** button or cancel with **Batal**.
+Type `transaksi tertunda` to redisplay the buttons. Internal proposal identity
+is carried by callback_data, not shown in the preview. Legacy code-based
+commands remain supported for compatibility, but are not advertised. Confirmation writes the finance
 row, proposal receipt and existing audit row in one SQLite transaction;
 retrying the same code returns the original transaction ID. A trusted group
 shares its own proposals; other chats cannot confirm them. No changes to root
