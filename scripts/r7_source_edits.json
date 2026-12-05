@@ -15,6 +15,34 @@
     [
       "finance_context=finance_context or is_briefing_request(text)",
       "finance_context=finance_context or is_briefing_request(text) or reminders.is_reminder_request(text)"
+    ],
+    [
+      "        # Finite tools run locally; no model can fabricate tool success.\n        create_reply=self._maybe_mkdir(text)",
+      "        # Reminder descriptions may mention shell actions, documents or payments.\n        # They are not requests to execute those actions now.\n        reminder_context=reminders.is_reminder_request(text)\n        # Finite tools run locally; no model can fabricate tool success.\n        create_reply=None if reminder_context else self._maybe_mkdir(text)"
+    ],
+    [
+      "        cwd_reply=self._maybe_cd(text)",
+      "        cwd_reply=None if reminder_context else self._maybe_cd(text)"
+    ],
+    [
+      "        parsed_ping=parse_ping(text)",
+      "        parsed_ping=None if reminder_context else parse_ping(text)"
+    ],
+    [
+      "        filesystem_reply=self._maybe_directory(text)",
+      "        filesystem_reply=None if reminder_context else self._maybe_directory(text)"
+    ],
+    [
+      "        reuse = reuse_request(text)",
+      "        reuse = None if reminder_context else reuse_request(text)"
+    ],
+    [
+      "        text=normalize_create(text)\n        fresh_doc = is_new_document_request(text)",
+      "        if not reminder_context:text=normalize_create(text)\n        fresh_doc = not reminder_context and is_new_document_request(text)"
+    ],
+    [
+      "            if fresh_doc:\n                safe_fallback",
+      "            if reminder_context:\n                parsed=self.ai.understand(text,history,None)\n                if parsed.get('action') not in ('reminder_add','reminder_list','clarify'):\n                    return 'Apakah Anda ingin membuat atau mengelola pengingat? Tidak ada dokumen atau transaksi yang diubah.',None\n                if parsed.get('action')=='reminder_add' and re.search(r'(?i)\\b(?:jangan|tidak usah|tidak perlu)\\s+(?:tolong\\s+)?ingatkan\\b',text):\n                    return 'Tidak ada pengingat baru. Ketik daftar pengingat jika ingin membatalkan yang sudah ada.',None\n            elif fresh_doc:\n                safe_fallback"
     ]
   ],
   "brain.py": [

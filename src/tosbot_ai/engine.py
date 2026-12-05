@@ -544,16 +544,19 @@ class Engine:
             return run_report(self.business_bridge,{**last['data'],'format':'pdf'},self.s.out_dir)
         quick=self._quick(text)
         if quick is not None:return quick,None
+        # Reminder descriptions may mention shell actions, documents or payments.
+        # They are not requests to execute those actions now.
+        reminder_context=reminders.is_reminder_request(text)
         # Finite tools run locally; no model can fabricate tool success.
-        create_reply=self._maybe_mkdir(text)
+        create_reply=None if reminder_context else self._maybe_mkdir(text)
         if create_reply is not None:
             self._remember(text,create_reply)
             return create_reply,None
-        cwd_reply=self._maybe_cd(text)
+        cwd_reply=None if reminder_context else self._maybe_cd(text)
         if cwd_reply is not None:
             self._remember(text,cwd_reply)
             return cwd_reply,None
-        parsed_ping=parse_ping(text)
+        parsed_ping=None if reminder_context else parse_ping(text)
         if parsed_ping is not None:
             address,count=parsed_ping
             answer=ping_private(address,count)
@@ -574,7 +577,7 @@ class Engine:
                         return answer,None
         # File listing/counting is read-only and uses an actual backend tool.
         # Parse common instructions before the LLM, preventing repetitive questions.
-        filesystem_reply=self._maybe_directory(text)
+        filesystem_reply=None if reminder_context else self._maybe_directory(text)
         if filesystem_reply is not None:
             self._remember(text,filesystem_reply)
             return filesystem_reply,None
@@ -601,13 +604,13 @@ class Engine:
             return 'Draft dokumen dibatalkan.',None
         # An explicit 'buatkan penawaran ...' always starts a FRESH document.
         # Do not feed an old LangGraph checkpoint into that independent request.
-        reuse = reuse_request(text)
+        reuse = None if reminder_context else reuse_request(text)
         if reuse is not None:
             answer=self._reuse_document(reuse,draft)
             self._remember(text,answer)
             return answer,None
-        text=normalize_create(text)
-        fresh_doc = is_new_document_request(text)
+        if not reminder_context:text=normalize_create(text)
+        fresh_doc = not reminder_context and is_new_document_request(text)
         # Explicit finance requests must reach the existing AI NLU, even during invoice drafts.
         finance_context=bool(re.search(r'\b(?:keuangan|pemasukan|pengeluaran|arus kas|laporan kas|saldo|piutang|tagihan|jatuh tempo|pelunasan|pembayaran invoice|invoice.*(?:lunas|dibayar|bayar))\b',low))
         finance_context=finance_context or is_briefing_request(text) or reminders.is_reminder_request(text)
@@ -648,7 +651,13 @@ class Engine:
                     return self._patch_draft({'items':[{'note':note}], **header_fields}), None
         history=self._history()
         try:
-            if fresh_doc:
+            if reminder_context:
+                parsed=self.ai.understand(text,history,None)
+                if parsed.get('action') not in ('reminder_add','reminder_list','clarify'):
+                    return 'Apakah Anda ingin membuat atau mengelola pengingat? Tidak ada dokumen atau transaksi yang diubah.',None
+                if parsed.get('action')=='reminder_add' and re.search(r'(?i)\b(?:jangan|tidak usah|tidak perlu)\s+(?:tolong\s+)?ingatkan\b',text):
+                    return 'Tidak ada pengingat baru. Ketik daftar pengingat jika ingin membatalkan yang sudah ada.',None
+            elif fresh_doc:
                 safe_fallback = fallback_simple_document(text)
                 try:
                     parsed=self.ai.understand(text,[],None)

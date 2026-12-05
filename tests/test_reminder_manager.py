@@ -92,3 +92,29 @@ def test_pagination_and_callback(tmp_path):
         click(gp.keyboard[0][2]['callback_data'],actor=99,chat=-10099)
         assert db.db.execute("SELECT COUNT(*) FROM reminders WHERE state='cancelled'").fetchone()[0]==2
     finally:db.db.close()
+
+
+def test_reminder_with_invoice_context_never_edits_draft(tmp_path,monkeypatch):
+    from tosbot_ai.config import Settings
+    from tosbot_ai.engine import Engine
+    monkeypatch.setenv('TELEGRAM_OWNER_ID','55')
+    monkeypatch.setenv('TOSBOT_DB_PATH',str(tmp_path/'engine.sqlite'))
+    monkeypatch.setenv('TOSBOT_OUTPUT_DIR',str(tmp_path/'docs'))
+    s=Settings.load();db=Store(s.db_path);e=Engine(s,db)
+    if e.flow:e.flow.close()
+    e.flow=None
+    draft={'type':'invoice','customer':'Existing','items':[]}
+    db.save_draft(s.owner_id,draft)
+    due=(datetime.now(s.tz)+timedelta(days=1)).isoformat()
+    try:
+        e.ai.understand=Mock(return_value={'action':'reminder_add','data':{'title':'buat invoice PT Example','due':due,'repeat':'daily'}})
+        reply,_=e.handle('Ingatkan setiap hari untuk buat invoice PT Example')
+        assert isinstance(reply,rm.ReminderMessage)
+        assert db.get_draft(s.owner_id)==draft
+        assert e.ai.understand.call_args.args[2] is None
+        e.ai.understand.return_value={'action':'document_create','data':{'customer':'Wrong'}}
+        reply,_=e.handle('Ingatkan saya buat invoice baru besok')
+        assert 'Tidak ada dokumen' in reply
+        assert db.get_draft(s.owner_id)==draft
+        assert db.db.execute('SELECT COUNT(*) FROM reminders').fetchone()[0]==1
+    finally:db.db.close()
