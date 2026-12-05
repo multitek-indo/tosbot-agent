@@ -114,9 +114,10 @@ def pay(con,source,doc_id,data,actor):
     if bool(data.existing_source)!=bool(data.existing_id):
         raise HTTPException(400,'Pilih pemasukan yang sudah tercatat atau catat pembayaran baru.')
     fingerprint=json.dumps([a['id'],data.amount,paydate,data.note.strip(),data.existing_source,data.existing_id],ensure_ascii=False)
-    old=con.execute('SELECT id,payload FROM invoice_payments WHERE request_id=?',(data.request_id,)).fetchone()
+    old=con.execute('SELECT id,payload,voided_at FROM invoice_payments WHERE request_id=?',(data.request_id,)).fetchone()
     if old:
         if old['payload']!=fingerprint:raise HTTPException(409,'Permintaan pembayaran sudah dipakai.')
+        if old['voided_at'] is not None:raise HTTPException(409,'Pembayaran ini sudah dibatalkan. Buat pembayaran baru jika diperlukan.')
         return {'id':old['id'],'replayed':True}
     if data.amount>a['total']-_paid(con,a):
         raise HTTPException(409,'Pembayaran melebihi sisa tagihan. Segarkan data.')
@@ -158,13 +159,13 @@ def void(con,pid,reason,actor):
 
 
 def report(documents,snapshot,q='',status='all',limit=100,offset=0):
-    if status not in ('all','untracked','unpaid','partial','paid','overdue','review') or not 1<=limit<=500 or offset<0 or len(q)>200:
+    if status not in ('all','untracked','unpaid','partial','paid','overdue','review','outstanding') or not 1<=limit<=500 or offset<0 or len(q)>200:
         raise HTTPException(400,'Filter piutang tidak valid.')
     today=datetime.now(TZ).date().isoformat()
     with st.db() as con:
         accounts={(r['source'],r['number']):dict(r) for r in con.execute('SELECT * FROM invoice_accounts')}
         totals={r['account_id']:r['paid'] for r in con.execute('SELECT account_id,SUM(amount) paid FROM invoice_payments WHERE voided_at IS NULL GROUP BY account_id')}
-    rows=[];seen=set()
+    rows=[];seen=set();unknown=0;review=0
     for doc in documents:
         if doc['kind']!='invoice':continue
         key=(doc['source'],doc['number']);seen.add(key);a=accounts.get(key)
@@ -179,10 +180,12 @@ def report(documents,snapshot,q='',status='all',limit=100,offset=0):
             remaining=a['total']-paid
             row.update(status='paid' if remaining==0 else ('partial' if paid else 'unpaid'),
                 paid=paid,remaining=remaining,due_date=a['due_date'],overdue=bool(remaining and a['due_date'] and a['due_date']<today),account_id=a['id'])
-        if status=='all' or (status=='overdue' and row['overdue']) or row['status']==status:rows.append(row)
+        unknown+=row['status']=='untracked'
+        review+=row['status']=='review'
+        if status=='all' or (status=='overdue' and row['overdue']) or (status=='outstanding' and row['remaining'] is not None and row['remaining']>0) or row['status']==status:rows.append(row)
     tracked=[r for r in rows if r['remaining'] is not None]
     return {'count':len(rows),'tracked_count':len(tracked),'untracked_count':sum(r['status']=='untracked' for r in rows),
-            'review_count':sum(r['status']=='review' for r in rows),'missing_tracked_count':len(set(accounts)-seen),
+            'review_count':review,'unknown_matching_query':unknown,'missing_tracked_count':len(set(accounts)-seen),
             'outstanding':sum(r['remaining'] for r in tracked),'paid':sum(r['paid'] for r in tracked),
             'overdue':sum(r['remaining'] for r in tracked if r['overdue']),
             'snapshot':snapshot,'rows':rows[offset:offset+limit],'limit':limit,'offset':offset}

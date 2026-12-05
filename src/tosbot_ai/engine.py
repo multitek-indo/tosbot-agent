@@ -741,7 +741,7 @@ class Engine:
                 answer='Laporan piutang membutuhkan integrasi Dashboard aktif.'
             else:answer=self.business_bridge.receivables(d)
         elif action=='finance_add':
-            if re.search(r'(?i)\b(?:invoice|faktur|piutang|tagihan)\b',text):
+            if re.search(r'(?i)\b(?:invoice|faktur|piutang)\b',text):
                 answer='Untuk pembayaran invoice, gunakan menu Penawaran & invoice di Dashboard agar pemasukan dan piutang tidak tercatat dua kali.'
             else:answer=prepare_finance(self,d)
         elif action=='finance_report':

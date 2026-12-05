@@ -222,7 +222,7 @@ class BusinessBridge:
         try:
             r=self.get('receivables',{'q':q,'status':status,'limit':15})
             lines=['📋 Piutang invoice (hasil filter)',f"Piutang terlacak: {self.rupiah(r['outstanding'])}",f"Sudah dibayar: {self.rupiah(r['paid'])}",
-                f"Lewat jatuh tempo: {self.rupiah(r['overdue'])}",f"Invoice cocok: {r['count']} | Terlacak: {r['tracked_count']} | Belum diverifikasi: {r['untracked_count']}"]
+                f"Lewat jatuh tempo: {self.rupiah(r['overdue'])}",f"Invoice cocok: {r['count']} | Terlacak: {r['tracked_count']} | Belum diverifikasi: {r.get('unknown_matching_query',r['untracked_count'])}"]
             for x in r['rows']:
                 label=self.rupiah(x['remaining']) if x['remaining'] is not None else 'belum diketahui'
                 lines.append(f"{x['number']} — {x['customer']} | Sisa: {label} | Jatuh tempo: {x['due_date'] or 'belum ditetapkan'}")
