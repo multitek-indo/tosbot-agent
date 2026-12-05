@@ -94,3 +94,32 @@ def test_unknown_invoice_not_counted_as_unpaid(tmp_path,monkeypatch):
         con.execute("INSERT INTO web_documents(kind,number,customer,total,items_json,filename,created_at) VALUES('invoice','OLD','Example',50000,'[]','old.pdf',0)")
     r=c.get('/api/receivables?status=outstanding').json()
     assert r['count']==0 and r['outstanding']==0 and r['unknown_matching_query']==1
+
+
+def test_changed_linked_receipt_excluded_from_verified_balance(tmp_path,monkeypatch):
+    c=make_client(tmp_path,monkeypatch);h=login(c)
+    d=tmp_path/'import';d.mkdir()
+    stamp=int(datetime(2020,1,2,12,tzinfo=ZoneInfo('Asia/Jakarta')).timestamp())
+    snapshot=d/'tosbot_snapshot.sqlite3'
+    with sqlite3.connect(snapshot) as con:
+        con.execute('CREATE TABLE documents(id INTEGER,owner INTEGER,kind TEXT,number TEXT,customer TEXT,total INTEGER,created_at INTEGER)')
+        con.execute('CREATE TABLE finance(id INTEGER,owner INTEGER,kind TEXT,amount INTEGER,category TEXT,note TEXT,ts INTEGER,created_at INTEGER)')
+        con.execute("INSERT INTO documents VALUES(1,2,'invoice','INV/001','PT Example',1000000,?)",(stamp,))
+        con.execute("INSERT INTO finance VALUES(7,2,'income',200000,'Payment','Example',?,?)",(stamp,stamp))
+    path='/api/receivables/telegram/1'
+    assert c.post(path+'/track',json={'opening_paid':0},headers=h).status_code==200
+    data={'amount':200000,'date':'2020-01-02','existing_source':'telegram','existing_id':7,'request_id':'changed-link-test-01'}
+    r=c.post(path+'/payments',json=data,headers=h)
+    assert r.status_code==200,r.text
+    pid=r.json()['id']
+    assert c.get('/api/receivables').json()['outstanding']==800000
+    with sqlite3.connect(snapshot) as con:
+        con.execute('UPDATE finance SET amount=300000 WHERE id=7')
+    report=c.get('/api/receivables').json()
+    assert report['review_count']==1 and report['rows'][0]['status']=='review'
+    assert report['rows'][0]['remaining'] is None and report['tracked_count']==0
+    assert c.post(path+'/payments',json={'amount':100000,'date':'2020-01-02','request_id':'changed-link-test-02'},headers=h).status_code==409
+    assert c.get(path+'/payments').json()['payments'][0]['id']==pid
+    assert c.post(f'/api/receivables/payments/{pid}/void',json={'reason':'reconcile source'},headers=h).status_code==200
+    assert c.get('/api/receivables').json()['outstanding']==1000000
+    assert c.get('/api/finance/report').json()['income']==300000
