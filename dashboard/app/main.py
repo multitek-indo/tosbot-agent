@@ -563,6 +563,26 @@ def track_invoice(source:str,doc_id:int,data:ar.Enrollment,session=Depends(csrf)
         return ar.enroll(con,source,doc_id,data,session['name'])
 
 
+@app.get('/api/receivables/{source}/{doc_id}/available-income')
+def available_income(source:str,doc_id:int,q:str='',start_date:str='',end_date:str='',income_source:str='',
+                     amount:int|None=None,limit:int=30,offset:int=0,session=Depends(require_session)):
+    if not 1<=limit<=100 or offset<0 or (amount is not None and amount<=0):
+        raise HTTPException(400,'Filter pemasukan tidak valid.')
+    with st.db() as con:
+        account=ar._account(con,source,doc_id)
+        remaining=account['total']-ar._paid(con,account)
+        if ar.payment_issues(con,account['id']):
+            raise HTTPException(409,'Periksa histori pembayaran sebelum memilih pemasukan.')
+        linked={(r['finance_source'],r['finance_id']) for r in con.execute(
+            'SELECT finance_source,finance_id FROM invoice_payments WHERE voided_at IS NULL')}
+    report=fr.read_report(fr.filters(start_date=start_date,end_date=end_date,kind='income',source=income_source,q=q))
+    today=datetime.now(TIMEZONE).date()
+    rows=[r for r in report['rows'] if (r['source'],r['id']) not in linked
+          and 0<r['amount']<=remaining and (amount is None or r['amount']==amount)
+          and datetime.fromtimestamp(r['ts'],TIMEZONE).date()<=today]
+    return {'rows':rows[offset:offset+limit],'count':len(rows),'limit':limit,'offset':offset,'snapshot':report['snapshot']}
+
+
 @app.get('/api/receivables/{source}/{doc_id}/payments')
 def payment_history(source:str,doc_id:int,session=Depends(require_session)):
     with st.db() as con:

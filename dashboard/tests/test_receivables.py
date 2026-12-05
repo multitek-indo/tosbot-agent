@@ -123,3 +123,24 @@ def test_changed_linked_receipt_excluded_from_verified_balance(tmp_path,monkeypa
     assert c.post(f'/api/receivables/payments/{pid}/void',json={'reason':'reconcile source'},headers=h).status_code==200
     assert c.get('/api/receivables').json()['outstanding']==1000000
     assert c.get('/api/finance/report').json()['income']==300000
+
+
+def test_available_income_search_after_filter_and_pagination(tmp_path,monkeypatch):
+    c=make_client(tmp_path,monkeypatch);h=login(c)
+    from app import main,storage as st
+    monkeypatch.setattr(main,'company_config',lambda:good_company(tmp_path))
+    inv=c.post('/api/documents',json={'kind':'invoice','customer':'Example','items':[{'name':'Repair','qty':1,'price':1000000}]},headers=h)
+    assert inv.status_code==200,inv.text
+    path=f"/api/receivables/dashboard/{inv.json()['id']}"
+    stamp=int(datetime(2020,1,2,12,tzinfo=ZoneInfo('Asia/Jakarta')).timestamp())
+    with st.db() as con:
+        target=con.execute("INSERT INTO finances(kind,amount,category,note,ts,created_at) VALUES('income',250000,'Transfer','historical receipt',?,?)",(stamp,stamp)).lastrowid
+        con.executemany("INSERT INTO finances(kind,amount,category,note,ts,created_at) VALUES('income',1000,'Other','recent receipt',?,?)",[(stamp+86400+i,stamp+86400+i) for i in range(130)])
+        con.execute("INSERT INTO finances(kind,amount,category,note,ts,created_at) VALUES('income',2000000,'Transfer','historical oversized',?,?)",(stamp,stamp))
+    r=c.get(path+'/available-income?limit=30&offset=120').json()
+    assert r['count']==131 and target in [x['id'] for x in r['rows']]
+    r=c.get(path+'/available-income?q=historical&start_date=2020-01-02&end_date=2020-01-02&amount=250000').json()
+    assert r['count']==1 and r['rows'][0]['id']==target
+    assert c.post(path+'/payments',json={'amount':250000,'date':'2020-01-02','existing_source':'dashboard','existing_id':target,'request_id':'historical-search-test'},headers=h).status_code==200
+    assert c.get(path+'/available-income?q=historical').json()['count']==0
+    assert c.get('/api/finance/report').json()['income']==2380000
