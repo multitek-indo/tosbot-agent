@@ -62,17 +62,47 @@ function trackModal(d){
 }
 async function paymentModal(d){
  const requestId=requestKey();
- const recent=await api('/finance/report?kind=income&limit=100');
- const rows=recent.rows.filter(r=>!r.invoice_linked);
- const options='<option value="">Pembayaran baru (belum tercatat)</option>'+rows.map(r=>'<option value="'+docKey(r)+'">'+esc(ts(r.ts)+' | '+idr(r.amount)+' | '+r.note+' | '+r.source)+'</option>').join('');
- modal('Catat pembayaran invoice','<p>'+esc(d.number)+' · '+esc(d.customer)+'</p><p>Sisa tagihan: <b>'+idr(d.remaining)+'</b></p><div class="form-grid">'+field('existing','Sumber pembayaran','','select',true,options)+field('amount','Nominal (Rp)',d.remaining,'number')+field('date','Tanggal pembayaran',jakartaDate(Date.now()/1000),'date')+field('note','Catatan','','textarea',true)+'</div><p>Jika pembayaran sudah dicatat di keuangan, pilih dari daftar 100 pemasukan terbaru. Jangan catat ulang atau pilih pembayaran yang sudah termasuk saldo awal. Jika pemasukan lebih lama, gunakan saldo awal saat verifikasi atau periksa data sebelum melanjutkan.</p>',async f=>{
+ let rows=[],offset=0,sequence=0,loading=false,filters={};
+ modal('Catat pembayaran invoice','<p>'+esc(d.number)+' · '+esc(d.customer)+'</p><p>Sisa tagihan: <b>'+idr(d.remaining)+'</b></p><div class="form-grid">'+field('mode','Apakah pembayaran sudah tercatat?','','select',true,'<option value="">Pilih sumber pembayaran</option><option value="new">Belum, catat pemasukan baru</option><option value="existing">Sudah, hubungkan pemasukan lama</option>')+'</div><div id="receipt-search" hidden><div class="form-grid"><label>Keterangan / kategori<input id="receipt-q" maxlength="200"></label><label>Mulai tanggal<input id="receipt-start" type="date"></label><label>Sampai tanggal<input id="receipt-end" type="date"></label><label>Nominal persis (opsional)<input id="receipt-amount" type="number" min="1" step="1"></label><label>Sumber<select id="receipt-source"><option value="">Semua</option><option value="dashboard">Dashboard</option><option value="telegram">Telegram</option></select></label></div><div class="page-actions"><button type="button" class="btn-light" id="receipt-find">Cari pemasukan</button></div>'+field('existing','Pilih pemasukan','','select',true,'<option value="">Pilih hasil pencarian</option>')+'<div class="page-actions"><small id="receipt-count"></small><button type="button" class="btn-light" id="receipt-prev" disabled>Sebelumnya</button><button type="button" class="btn-light" id="receipt-next" disabled>Berikutnya</button></div><div class="source-note" id="receipt-status"></div></div><div class="form-grid">'+field('amount','Nominal (Rp)',d.remaining,'number')+field('date','Tanggal pembayaran',jakartaDate(Date.now()/1000),'date')+field('note','Catatan','','textarea',true)+'</div><p>Jangan hubungkan pemasukan yang sudah dihitung dalam saldo awal invoice. Pilihan yang sudah terkait invoice lain atau dibatalkan tidak ditampilkan.</p>',async f=>{
   const o=Object.fromEntries(f);o.amount=Number(o.amount);o.request_id=requestId;
+  if(!['new','existing'].includes(o.mode))throw Error('Pilih sumber pembayaran.');
   if(!Number.isSafeInteger(o.amount)||o.amount<=0||!o.date)throw Error('Nominal dan tanggal wajib valid.');
-  if(o.existing){const x=rows.find(r=>docKey(r)===o.existing);if(!x)throw Error('Pemasukan tidak tersedia.');o.existing_source=x.source;o.existing_id=x.id}
-  delete o.existing;await api('/receivables/'+d.source+'/'+d.id+'/payments','POST',o);
+  if(o.mode==='existing'){
+   if(loading)throw Error('Pencarian sedang berlangsung.');
+   const x=rows.find(r=>docKey(r)===o.existing);
+   if(!x)throw Error('Pilih pemasukan dari hasil pencarian.');
+   o.existing_source=x.source;o.existing_id=x.id;o.amount=x.amount;o.date=jakartaDate(x.ts);
+  }
+  delete o.mode;delete o.existing;await api('/receivables/'+d.source+'/'+d.id+'/payments','POST',o);
  });
- const select=$('#field-existing');select.onchange=()=>{const r=rows.find(x=>docKey(x)===select.value);$('#field-amount').readOnly=Boolean(r);$('#field-date').readOnly=Boolean(r);if(r){$('#field-amount').value=r.amount;$('#field-date').value=jakartaDate(r.ts)}};
+ const mode=$('#field-mode'),select=$('#field-existing'),amount=$('#field-amount'),date=$('#field-date'),panel=$('#receipt-search'),prev=$('#receipt-prev'),next=$('#receipt-next'),status=$('#receipt-status'),count=$('#receipt-count');
+ const clear=()=>{rows=[];select.innerHTML='<option value="">Pilih hasil pencarian</option>';prev.disabled=true;next.disabled=true;count.textContent='';amount.value='';date.value=''};
+ async function search(page=0,refresh=false){
+  if(mode.value!=='existing')return;
+  const ticket=++sequence;clear();loading=true;status.textContent='Mencari pemasukan...';
+  try{
+   if(refresh){
+    filters={q:$('#receipt-q').value,start_date:$('#receipt-start').value,end_date:$('#receipt-end').value,income_source:$('#receipt-source').value};
+    const raw=$('#receipt-amount').value;if(raw){if(!Number.isSafeInteger(Number(raw))||Number(raw)<=0)throw Error('Nominal pencarian harus rupiah bulat.');filters.amount=raw}
+   }
+   const params=new URLSearchParams({...filters,offset:page,limit:30});
+   const result=await api('/receivables/'+d.source+'/'+d.id+'/available-income?'+params);
+   if(ticket!==sequence||!mode.isConnected||!$('#modal').open)return;
+   rows=result.rows;offset=result.offset;
+   select.innerHTML='<option value="">Pilih hasil pencarian</option>'+rows.map(r=>'<option value="'+esc(docKey(r))+'">'+esc(jakartaDate(r.ts)+' | '+idr(r.amount)+' | '+r.note+' | '+r.source)+'</option>').join('');
+   count.textContent=nf(result.count)+' pemasukan cocok';
+   prev.disabled=offset===0;next.disabled=offset+rows.length>=result.count;
+   status.textContent=snapInfo(result.snapshot)+(rows.length?'':' Tidak ada pemasukan cocok. Ubah filter; jangan catat ulang jika belum yakin.');
+  }catch(e){if(ticket===sequence&&mode.isConnected){status.textContent=e.message;message(e.message,true)}}
+  finally{if(ticket===sequence)loading=false}
+ }
+ mode.onchange=()=>{sequence++;loading=false;clear();const existing=mode.value==='existing';panel.hidden=!existing;amount.readOnly=existing;date.readOnly=existing;
+  if(existing)search(0,true);else{amount.value=d.remaining;date.value=jakartaDate(Date.now()/1000)}};
+ select.onchange=()=>{const r=rows.find(x=>docKey(x)===select.value);amount.value=r?r.amount:'';date.value=r?jakartaDate(r.ts):''};
+ $('#receipt-find').onclick=()=>search(0,true);
+ prev.onclick=()=>search(Math.max(0,offset-30));next.onclick=()=>search(offset+30);
 }
+
 async function paymentHistory(d){
  const h=await api('/receivables/'+d.source+'/'+d.id+'/payments');
  $('#modal-content').innerHTML='<div class="modal-head"><h2>Histori pembayaran</h2><button class="close-btn" id="close-dialog">×</button></div><div class="modal-content"><p>'+esc(d.number)+' · Saldo awal dibayar: '+idr(h.opening_paid)+'</p>'+table(['Tanggal','Nominal','Sumber','Status','Tindakan'],h.payments.map(r=>'<tr><td>'+ts(r.ts)+'</td><td>'+idr(r.amount)+'</td><td>'+esc(r.finance_source)+(r.new_cash?' (baru)':' (dikaitkan)')+'</td><td>'+esc(r.voided_at?'Dibatalkan: '+r.void_reason:'Aktif')+'</td><td>'+(r.voided_at?'—':'<button class="mini-btn" data-void-payment="'+r.id+'">Koreksi / batal</button>')+'</td></tr>'))+'</div>';

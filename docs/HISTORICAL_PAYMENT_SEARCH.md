@@ -1,0 +1,3 @@
+# Historical receipt selection
+
+Invoice payment now asks explicitly whether cash is new or already recorded. Existing receipts can be searched across all historical dates by note/category, exact amount and source, with paginated results. Linked, voided, future-dated, and oversized receipts are excluded before pagination. The existing payment API still revalidates amount, date and link uniqueness at save time. No schema change, no automatic duplicate merging, no root or trusted-group changes. An existing receipt already counted in opening_paid must not be allocated again. UI/browser and live data acceptance still required.
