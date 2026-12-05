@@ -21,7 +21,7 @@ from pathlib import Path
 s=Path(os.environ['STAGE']);b=Path(os.environ['BACKUP'])
 m=json.loads((s/'manifest.json').read_text())
 ag=Path('/opt/tosbot-ai/src/tosbot_ai');dash=Path('/opt/tosbot-dashboard/app')
-expected={str(ag/n) for n in ('ai.py','brain.py','engine.py','business_bridge.py')}|{str(dash/n) for n in ('main.py','storage.py','static/app.js','finance_reports.py','receivables.py')}
+expected={str(ag/n) for n in ('ai.py','brain.py','engine.py','business_bridge.py','bot.py')}|{str(dash/n) for n in ('main.py','storage.py','static/app.js','finance_reports.py','receivables.py')}
 assert set(m)==expected
 for dest,v in m.items():
     p=Path(dest);src=Path(v['staged'])

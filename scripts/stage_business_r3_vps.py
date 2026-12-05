@@ -23,7 +23,7 @@ def main():
     r1=json.loads(R1.read_text());r2=json.loads(R2.read_text())
     edits=json.loads(get(BASE,'scripts/r3_source_edits.json'))
     assert set(edits)=={'ai.py','brain.py','engine.py','business_bridge.py'}
-    expected={str(AG/n):r2[str(AG/n)]['new_sha256'] for n in edits}
+    expected={str(AG/n):r2[str(AG/n)]['new_sha256'] for n in (*edits,'bot.py')}
     for n in ('main.py','storage.py','static/app.js'):
         expected[str(DASH/n)]=r1[str(DASH/n)]['new_sha256']
     expected[str(DASH/'finance_reports.py')]=hashlib.sha256(get(OLD,'dashboard/app/finance_reports.py')).hexdigest()
@@ -45,6 +45,15 @@ def main():
             if s.count(old)!=1:raise RuntimeError('Unexpected anchor in '+n+': '+old[:90])
             s=s.replace(old,new,1)
         (agent/n).write_text(s)
+    # The original installed RC5D bot dispatches even non-Engine adapters
+    # through Brain, which requires engine.s. Align with canonical bot.py
+    # without replacing local intelligence routing or owner/group policies.
+    bot=agent/'bot.py'
+    s=bot.read_text()
+    old='        if isinstance(engine,Engine):\n            engine.business_bridge=business_bridge\n        reply,doc=brain_dispatch(update,engine,text,s)'
+    new='        if isinstance(engine,Engine):\n            engine.business_bridge=business_bridge\n            reply,doc=brain_dispatch(update,engine,text,s)\n        else:\n            reply,doc=engine.handle(text)'
+    if s.count(old)!=1:raise RuntimeError('Unexpected installed bot dispatch anchor; stop.')
+    bot.write_text(s.replace(old,new,1))
     for n in ('main.py','storage.py','static/app.js','finance_reports.py','receivables.py'):
         (dash/n).write_bytes(get(BASE,'dashboard/app/'+n))
     for root in (agent,dash):
@@ -55,6 +64,47 @@ def main():
     at=stage/'agent-tests';at.mkdir()
     for n in ('test_receivables.py','test_finance_reports.py','test_finance_confirmation.py','test_business_bridge.py'):
         (at/n).write_bytes(get(BASE,'tests/'+n))
+    (at/'test_installed_owner_dispatch.py').write_text('''from unittest.mock import Mock
+from tosbot_ai.config import Settings
+from tosbot_ai.storage import Store
+from tosbot_ai.engine import Engine
+from tosbot_ai.bot import process_update
+from tosbot_ai.business_bridge import BusinessBridge
+
+def test_real_engine_private_finance_and_receivables(tmp_path,monkeypatch):
+    monkeypatch.setenv('TELEGRAM_OWNER_ID','55')
+    monkeypatch.setenv('TOSBOT_DB_PATH',str(tmp_path/'db.sqlite'))
+    monkeypatch.setenv('TOSBOT_OUTPUT_DIR',str(tmp_path/'documents'))
+    s=Settings.load()
+    db=Store(s.db_path)
+    e=Engine(s,db)
+    if e.flow:e.flow.close()
+    e.flow=None
+    b=BusinessBridge(token='x'*48)
+    tg=Mock()
+    def send(text,actor=55):
+        msg={'chat':{'id':55,'type':'private'},'from':{'id':actor},'message_id':1,'text':text}
+        process_update({'message':msg},tg,e,s,business_bridge=b)
+    try:
+        e.ai.understand=Mock(return_value={'action':'finance_report','data':{'period':'2026-11','kind':'expense','format':'pdf'}})
+        b.finance_pdf=Mock(return_value=b'%PDF-1.4 synthetic')
+        send('berikan PDF pengeluaran November 2026')
+        e.ai.understand.assert_called_once()
+        assert b.finance_pdf.call_args.args[0]['scope']=='2026-11'
+        assert b.finance_pdf.call_args.args[0]['kind']=='expense'
+        tg.file.assert_called_once()
+        assert not tg.file.call_args.args[1].exists()
+        e.ai.understand.reset_mock()
+        e.ai.understand.return_value={'action':'receivables_report','data':{'q':'PT Example','status':'outstanding'}}
+        b.get=Mock(return_value={'outstanding':600000,'paid':400000,'overdue':0,'count':1,'tracked_count':1,'untracked_count':0,'unknown_matching_query':0,'rows':[],'snapshot':{'available':True,'age_seconds':30}})
+        send('Berapa piutang PT Example?')
+        e.ai.understand.assert_called_once()
+        b.get.assert_called_once_with('receivables',{'q':'PT Example','status':'outstanding','limit':15})
+        assert 'Rp600.000' in tg.say.call_args.args[1]
+        send('Berapa piutang PT Example?',actor=99)
+        assert e.ai.understand.call_count==1
+    finally:db.db.close()
+''')
     m={}
     for dest,digest in expected.items():
         p=Path(dest)
