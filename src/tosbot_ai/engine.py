@@ -8,6 +8,7 @@ from uuid import uuid4
 from .ai import AI
 from .finance_reports import run_report, report_params, finance_pdf_followup, freeze_report
 from .finance_confirmation import prepare_finance, handle_finance_control
+from .daily_briefing import READ, is_briefing_request, read_briefing
 from .config import Settings
 from .documents import currency,make_pdf,total,valid_item
 from .server import disk,memory,service_status,restart_service,status,validate_service
@@ -546,6 +547,8 @@ class Engine:
         if len(text)>4000:return 'Pesan terlalu panjang (maksimal 4000 karakter).',None
         finance_control=handle_finance_control(self,text)
         if finance_control is not None:return finance_control,None
+        if text.casefold() in READ:
+            return read_briefing(self.db,self.s.owner_id,self.business_bridge,datetime.now(self.s.tz)),None
         # A PDF conversion of an explicitly referenced financial report must
         # not finalize an unrelated active invoice or ask the model to guess filters.
         if finance_pdf_followup(text):
@@ -623,6 +626,7 @@ class Engine:
         fresh_doc = is_new_document_request(text)
         # Explicit finance requests must reach the existing AI NLU, even during invoice drafts.
         finance_context=bool(re.search(r'\b(?:keuangan|pemasukan|pengeluaran|arus kas|laporan kas|saldo|piutang|tagihan|jatuh tempo|pelunasan|pembayaran invoice|invoice.*(?:lunas|dibayar|bayar))\b',low))
+        finance_context=finance_context or is_briefing_request(text)
         if draft and not fresh_doc and not finance_context:
             header_fields = {}
             if draft.get('type') == 'invoice':
@@ -687,7 +691,7 @@ class Engine:
                 parsed=self.flow.interpret(text,draft,history)
             else:
                 parsed=self.ai.understand(text,history,draft)
-            if parsed.get('action') not in ('finance_add','finance_report','receivables_report','reminder_add','reminder_list'):
+            if parsed.get('action') not in ('finance_add','finance_report','receivables_report','briefing_report','reminder_add','reminder_list'):
                 parsed=self._fix_recipient(text,parsed,None if fresh_doc else draft)
                 parsed=improve_document_nlu(text,parsed,None if fresh_doc else draft)
             if fresh_doc and parsed.get('action') != 'document_create':
@@ -736,6 +740,8 @@ class Engine:
                 answer=(f'⚠️ Restart {name} dapat mengganggu layanan.\n'
                         f'Jika yakin, balas persis: KONFIRMASI RESTART {name}\n'
                         'Berlaku selama 90 detik. Untuk batal, balas "batal restart".')
+        elif action=='briefing_report':
+            answer=read_briefing(self.db,self.s.owner_id,self.business_bridge,datetime.now(self.s.tz))
         elif action=='receivables_report':
             if self.business_bridge is None or not self.business_bridge.token:
                 answer='Laporan piutang membutuhkan integrasi Dashboard aktif.'

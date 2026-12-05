@@ -1,0 +1,72 @@
+{
+  "bot.py": [
+    [
+      "from .finance_confirmation import FinancePreview, handle_finance_control",
+      "from .finance_confirmation import FinancePreview, handle_finance_control\nfrom .daily_briefing import control as briefing_control, tick as briefing_tick, is_schedule_control"
+    ],
+    [
+      "    try:\n        from .intelligence import route as intelligence_route",
+      "    try:\n        result=briefing_control(engine.db,chat_id,text) if isinstance(engine,Engine) and is_schedule_control(text) else None\n        if result is not None:\n            tg.say(chat_id,result);return\n        from .intelligence import route as intelligence_route"
+    ],
+    [
+      "            updates=tg.poll(offset)",
+      "            briefing_tick(db,s.owner_id,business_bridge,tg,datetime.now(s.tz))\n            updates=tg.poll(offset)"
+    ]
+  ],
+  "engine.py": [
+    [
+      "from .finance_confirmation import prepare_finance, handle_finance_control",
+      "from .finance_confirmation import prepare_finance, handle_finance_control\nfrom .daily_briefing import READ, is_briefing_request, read_briefing"
+    ],
+    [
+      "        if finance_control is not None:return finance_control,None",
+      "        if finance_control is not None:return finance_control,None\n        if text.casefold() in READ:\n            return read_briefing(self.db,self.s.owner_id,self.business_bridge,datetime.now(self.s.tz)),None"
+    ],
+    [
+      "        if draft and not fresh_doc and not finance_context:",
+      "        finance_context=finance_context or is_briefing_request(text)\n        if draft and not fresh_doc and not finance_context:"
+    ],
+    [
+      "('finance_add','finance_report','receivables_report','reminder_add','reminder_list')",
+      "('finance_add','finance_report','receivables_report','briefing_report','reminder_add','reminder_list')"
+    ],
+    [
+      "        elif action=='receivables_report':",
+      "        elif action=='briefing_report':\n            answer=read_briefing(self.db,self.s.owner_id,self.business_bridge,datetime.now(self.s.tz))\n        elif action=='receivables_report':"
+    ]
+  ],
+  "brain.py": [
+    [
+      "from .finance_confirmation import is_finance_control",
+      "from .finance_confirmation import is_finance_control\nfrom .daily_briefing import is_briefing_request"
+    ],
+    [
+      "    # TOSBOT_FINANCE_AI_ROUTING",
+      "    if is_briefing_request(text):return engine.handle(text)\n    # TOSBOT_FINANCE_AI_ROUTING"
+    ]
+  ],
+  "business_bridge.py": [
+    [
+      "from .finance_confirmation import is_finance_control",
+      "from .finance_confirmation import is_finance_control\nfrom .daily_briefing import is_briefing_request"
+    ],
+    [
+      "        if not text or is_finance_control(text):return None",
+      "        if not text or is_finance_control(text) or is_briefing_request(text):return None"
+    ]
+  ],
+  "ai.py": [
+    [
+      "'finance_add','finance_report','receivables_report','reminder_add','reminder_list',",
+      "'finance_add','finance_report','receivables_report','briefing_report','reminder_add','reminder_list',"
+    ],
+    [
+      " finance_add | finance_report | receivables_report | reminder_add | reminder_list",
+      " finance_add | finance_report | receivables_report | briefing_report | reminder_add | reminder_list"
+    ],
+    [
+      "- 'ingatkan besok jam 9 bayar listrik'",
+      "- Permintaan agenda operasional HARI INI atau ringkasan bisnis hari ini -> briefing_report, data={}. Jika meminta tanggal lain, jelaskan bahwa ringkasan hanya mendukung hari ini. Jangan menganggap jadwal otomatis diaktifkan oleh AI.\n- 'ingatkan besok jam 9 bayar listrik'"
+    ]
+  ]
+}

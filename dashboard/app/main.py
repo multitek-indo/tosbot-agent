@@ -15,7 +15,7 @@ import subprocess
 import time
 from collections import defaultdict, deque
 from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from types import SimpleNamespace
 from zoneinfo import ZoneInfo
@@ -967,6 +967,33 @@ def bridge_finance(f=Depends(fr.filters),limit:int=100,offset:int=0,_=Depends(re
 @app.get('/api/bridge/finance/pdf')
 def bridge_finance_pdf(f=Depends(fr.filters),detail:bool=False,_=Depends(require_bridge)):
     return _finance_download(fr.read_report(f),'pdf',detail)
+
+
+@app.get('/api/bridge/briefing')
+def bridge_briefing(_=Depends(require_bridge)):
+    now=datetime.now(TIMEZONE);today=now.date().isoformat()
+    with st.db() as con:
+        jobs=[dict(r) for r in con.execute("SELECT j.id,j.machine,j.status,j.technician,j.scheduled_date,c.name customer FROM jobs j JOIN customers c ON c.id=j.customer_id WHERE j.status NOT IN ('selesai','dibatalkan') ORDER BY j.scheduled_date,j.id")]
+    due=[];late=[];unscheduled=0;invalid=0
+    for job in jobs:
+        raw=job['scheduled_date']
+        if not raw:
+            unscheduled+=1;continue
+        try:
+            if date.fromisoformat(raw).isoformat()!=raw:raise ValueError()
+        except (ValueError,TypeError):
+            invalid+=1;continue
+        if raw==today:due.append(job)
+        elif raw<today:late.append(job)
+    finance=fr.read_report(fr.filters(scope=now.strftime('%Y-%m')))
+    daily={'income':0,'expense':0}
+    for row in finance['rows']:
+        if datetime.fromtimestamp(row['ts'],TIMEZONE).date()==now.date():daily[row['kind']]+=row['amount']
+    receivable=ar.report(all_documents(),snapshot_status(),status='all',limit=1)
+    return {'date':today,'jobs':{'active':len(jobs),'today_count':len(due),'late_count':len(late),
+             'unscheduled':unscheduled,'invalid_dates':invalid,'today':due[:5],'late':late[:5]},
+            'cash':{'today':daily,'month':{k:finance[k] for k in ('income','expense')},'snapshot':finance['snapshot']},
+            'receivables':{k:receivable[k] for k in ('outstanding','overdue','due_today','unknown_matching_query','review_count','missing_tracked_count','snapshot')}}
 
 
 @app.get('/api/bridge/receivables')
