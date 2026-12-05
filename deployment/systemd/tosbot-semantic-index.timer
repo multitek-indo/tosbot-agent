@@ -1,0 +1,9 @@
+[Unit]
+Description=Incremental local semantic index
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=1min
+AccuracySec=5s
+Unit=tosbot-semantic-index.service
+[Install]
+WantedBy=timers.target

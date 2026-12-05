@@ -1,0 +1,27 @@
+[Unit]
+After=local-fs.target
+ConditionPathExists=/var/lib/tosbot-ai/intelligence/intelligence.sqlite3
+[Service]
+Type=oneshot
+User=tosbot-ai
+Group=tosbot-ai
+UMask=0077
+Environment=OMP_NUM_THREADS=1
+Environment=MKL_NUM_THREADS=1
+Environment=OPENBLAS_NUM_THREADS=1
+Environment=TOKENIZERS_PARALLELISM=false
+ExecStart=/usr/bin/flock -n /var/lib/tosbot-ai/semantic/index.lock /opt/tosbot-semantic/venv/bin/python -u /opt/tosbot-semantic/rc4/semantic.py run
+MemoryMax=2G
+TasksMax=32
+TimeoutStartSec=12min
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ReadWritePaths=/var/lib/tosbot-ai/semantic /var/lib/tosbot-ai/intelligence
+ReadOnlyPaths=/var/lib/tosbot-ai/intelligence/intelligence.sqlite3
+RestrictAddressFamilies=AF_UNIX

@@ -1,0 +1,9 @@
+{
+  "enabled": true,
+  "ai_enabled": false,
+  "source": "none",
+  "dav_url": "",
+  "dav_user": "",
+  "dav_password_file": "/etc/tosbot-ai/knowledge-password",
+  "max_age_hours": 26
+}
