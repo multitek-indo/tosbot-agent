@@ -27,6 +27,7 @@ from pydantic import BaseModel, Field, field_validator
 from PIL import Image, UnidentifiedImageError, ImageOps
 
 from . import storage as st
+from . import finance_reports as fr
 from vendor.tosbot_documents import make_pdf, valid_item, total
 
 BASE = Path(__file__).resolve().parent
@@ -307,6 +308,26 @@ def finances(session=Depends(require_session)):
     imported=imported_rows('finance',500)
     for r in imported:r['source']='telegram'
     return sorted(own+imported,key=lambda x:int(x['ts']),reverse=True)[:500]
+
+
+@app.get('/api/finance/report')
+def finance_report(f=Depends(fr.filters), limit:int=100, offset:int=0, session=Depends(require_session)):
+    return fr.page(fr.read_report(f),limit,offset)
+
+
+def _finance_download(report, fmt, detail=True):
+    if fmt == 'pdf':
+        data, mime = fr.pdf_bytes(report,detail), 'application/pdf'
+    elif fmt == 'xlsx':
+        data, mime = fr.xlsx_bytes(report), fr.XLSX_TYPE
+    else:
+        raise HTTPException(400,'Format ekspor harus pdf atau xlsx')
+    return Response(data,media_type=mime,headers={'Content-Disposition':f'attachment; filename="laporan-keuangan.{fmt}"'})
+
+
+@app.get('/api/finance/export/{fmt}')
+def finance_export(fmt:str, f=Depends(fr.filters), session=Depends(require_session)):
+    return _finance_download(fr.read_report(f),fmt)
 
 
 @app.post('/api/finance')
@@ -751,23 +772,13 @@ def bridge_photo_bytes(pid:int,_=Depends(require_bridge)):
 
 
 @app.get('/api/bridge/finance')
-def bridge_finance(scope:str='all',_=Depends(require_bridge)):
-    if scope not in ('all','month','today'):
-        raise HTTPException(400,'Cakupan tidak valid')
-    # Same 500+500 source rows used by Dashboard's Keuangan page.
-    rows=finances(session={})
-    now=datetime.now(TIMEZONE)
-    filtered=[]
-    for item in rows:
-        try:dt=datetime.fromtimestamp(int(item['ts']),TIMEZONE)
-        except (TypeError,ValueError,OverflowError):continue
-        if scope=='today' and dt.date()!=now.date():continue
-        if scope=='month' and (dt.year,dt.month)!=(now.year,now.month):continue
-        filtered.append(item)
-    income=sum(int(x['amount']) for x in filtered if x['kind']=='income')
-    expense=sum(int(x['amount']) for x in filtered if x['kind']=='expense')
-    return {'income':income,'expense':expense,'difference':income-expense,
-            'count':len(filtered),'scope':scope,'snapshot':snapshot_status(),'source':'dashboard-and-telegram'}
+def bridge_finance(f=Depends(fr.filters),limit:int=100,offset:int=0,_=Depends(require_bridge)):
+    return fr.page(fr.read_report(f),limit,offset)
+
+
+@app.get('/api/bridge/finance/pdf')
+def bridge_finance_pdf(f=Depends(fr.filters),detail:bool=False,_=Depends(require_bridge)):
+    return _finance_download(fr.read_report(f),'pdf',detail)
 
 
 @app.get('/api/bridge/documents')

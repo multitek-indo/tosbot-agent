@@ -6,6 +6,7 @@ from datetime import datetime,timedelta
 from pathlib import Path
 from uuid import uuid4
 from .ai import AI
+from .finance_reports import run_report, report_params
 from .config import Settings
 from .documents import currency,make_pdf,total,valid_item
 from .server import disk,memory,service_status,restart_service,status,validate_service
@@ -26,7 +27,7 @@ HELP='''👋 Halo, saya TosBot. Bisa bantu mengelola VPS dan administrasi usaha.
 
 🖥️ "Cek kapasitas disk sekarang", "RAM VPS piro?", "Status server", "Cek dir script", "Cek status nginx".
 🧰 "Restart nginx" (hanya unit dalam allowlist, perlu konfirmasi khusus).
-💰 "Catat pengeluaran bensin 50 ribu", "Laporan keuangan bulan ini".
+💰 "Catat pengeluaran bensin 50 ribu", "Laporan keuangan bulan ini", "Kirim PDF ringkasan keuangan Desember 2026".
 ⏰ "Ingatkan besok jam 9 bayar listrik", "Daftar pengingat".
 📄 "Buat invoice untuk PT ABC", "Buat penawaran untuk PT ABC", lanjutkan percakapan sampai pratinjau dan setuju PDF.
 
@@ -38,6 +39,7 @@ Terminal tersedia dengan /terminal; eksekusi root memerlukan TOTP dan persetujua
 class Engine:
     def __init__(self,s:Settings,store:Store):
         self.s=s;self.db=store;self.ai=AI(s)
+        self.business_bridge=None
         self.directory_agent=DirectoryAgent()
         self.flow = None
         try:
@@ -606,7 +608,9 @@ class Engine:
             return answer,None
         text=normalize_create(text)
         fresh_doc = is_new_document_request(text)
-        if draft and not fresh_doc:
+        # Explicit finance requests must reach the existing AI NLU, even during invoice drafts.
+        finance_context=bool(re.search(r'\b(?:keuangan|pemasukan|pengeluaran|arus kas|laporan kas)\b',low))
+        if draft and not fresh_doc and not finance_context:
             header_fields = {}
             if draft.get('type') == 'invoice':
                 header = invoice_header_only(text, draft)
@@ -719,7 +723,19 @@ class Engine:
                         f'Jika yakin, balas persis: KONFIRMASI RESTART {name}\n'
                         'Berlaku selama 90 detik. Untuk batal, balas "batal restart".')
         elif action=='finance_add':answer=self._finance_add(d)
-        elif action=='finance_report':answer=self._finance_report(d)
+        elif action=='finance_report':
+            if self.business_bridge is not None and self.business_bridge.token:
+                answer,attachment=run_report(self.business_bridge,d,self.s.out_dir)
+            else:
+                try:
+                    params,fmt,detail=report_params(d)
+                except (ValueError,TypeError):
+                    answer='Periode atau filter laporan tidak valid.'
+                else:
+                    if fmt=='pdf' or detail or set(params)-{'scope'} or params['scope']=='today':
+                        answer='Laporan terfilter/rincian/PDF membutuhkan integrasi Dashboard yang aktif.'
+                    else:
+                        answer=self._finance_report(d)
         elif action=='reminder_add':answer=self._reminder_add(d)
         elif action=='reminder_list':answer=self._reminder_list()
         elif action=='document_create':answer=self._create_draft(d)

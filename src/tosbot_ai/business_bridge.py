@@ -47,6 +47,18 @@ class BusinessBridge:
             raise ValueError('Unexpected image response')
         return response.content
 
+    def finance_pdf(self, params):
+        if len(self.token)<32:
+            raise ConnectionError('Dashboard bridge is not configured')
+        response=self.http.get(self.base+'/api/bridge/finance/pdf',params=params,
+                               headers={'X-Tosbot-Bridge-Key':self.token},
+                               timeout=httpx.Timeout(60.0,connect=2.0))
+        response.raise_for_status()
+        if (response.headers.get('content-type','').split(';')[0]!='application/pdf'
+                or not response.content.startswith(b'%PDF-') or len(response.content)>20*1024*1024):
+            raise ValueError('Unexpected PDF response')
+        return response.content
+
     @staticmethod
     def rupiah(value):
         return 'Rp'+f'{int(value or 0):,}'.replace(',','.')
@@ -84,6 +96,11 @@ class BusinessBridge:
         customers_word=bool(re.search(r'\b(pelanggan|customer|klien)\b',low))
         finance_word=bool(re.search(r'\b(keuangan|pemasukan|pengeluaran|arus kas|saldo)\b',low)) or low in {'/keuangan','/finance'}
         docs_word=bool(re.search(r'\b(invoice|penawaran|quotation|kwitansi)\b',low))
+        # Natural-language financial intents must be interpreted by the AI Engine.
+        # Preserve explicit slash shortcuts only, and do not let job/document keywords
+        # steal a financial query (e.g. 'pengeluaran servis Desember').
+        if finance_word and low not in {'/keuangan','/finance'}:
+            return None
         # For a photo query, photo of a repair ticket is always intended.
         if not (wants_photo or jobs_word or customers_word or finance_word or docs_word):
             return None
@@ -168,7 +185,7 @@ class BusinessBridge:
     def _finance_answer(self,low):
         scope='today' if re.search(r'\b(hari ini|today)\b',low) else ('month' if re.search(r'\b(bulan ini|bulan sekarang)\b',low) else 'all')
         r=self.get('finance',{'scope':scope})
-        name={'today':'hari ini','month':'bulan ini','all':'seluruh data yang ditampilkan di dashboard'}[scope]
+        name={'today':'hari ini','month':'bulan ini','all':'seluruh periode'}[scope]
         sync=r.get('snapshot') or {}
         stale='\n⚠️ Data transaksi Telegram belum disinkronkan.' if not sync.get('available') else ''
         return BusinessAnswer(f"💰 Keuangan {name}:\nPemasukan: {self.rupiah(r['income'])}\nPengeluaran: {self.rupiah(r['expense'])}\nSelisih: {self.rupiah(r['difference'])}\nJumlah transaksi: {r['count']}\nSumber: Dashboard + salinan TosBot (bukan saldo rekening)."+stale)
