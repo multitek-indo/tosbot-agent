@@ -11,6 +11,7 @@ import logging
 import os
 import re
 import httpx
+from .finance_confirmation import is_finance_control
 
 LOG = logging.getLogger(__name__)
 
@@ -85,7 +86,7 @@ class BusinessBridge:
     def answer(self,text,*,ai_finance=True):
         text=(text or '').strip()
         low=text.casefold()
-        if not text:return None
+        if not text or is_finance_control(text):return None
         # Ignore writes, administrative commands, and normal document creation.
         if re.match(r'(?i)^\s*(?:/sh|/sudo|/auth|sudo|apt|bash|sh|systemctl|rm|dd|chmod|chown|reboot|shutdown|buat(?:kan)?|tambah|catat|ubah|edit|hapus|restart)\b',text):
             return None

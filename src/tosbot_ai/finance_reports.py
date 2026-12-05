@@ -52,6 +52,20 @@ def report_params(d):
     return params,fmt,detail
 
 
+def freeze_report(d, now):
+    """Retain the absolute period selected at execution, not a moving relative label."""
+    params,fmt,detail=report_params(d)
+    result={k:v for k,v in params.items() if k!='scope'}
+    scope=params['scope']
+    if scope=='month':
+        result['period']=now.strftime('%Y-%m')
+    elif scope=='today':
+        result.update(period='all',start_date=now.date().isoformat(),end_date=now.date().isoformat())
+    else:
+        result['period']=scope
+    return {**result,'format':fmt,'detail':detail}
+
+
 def run_report(bridge, d, out_dir):
     try:
         params,fmt,detail=report_params(d)

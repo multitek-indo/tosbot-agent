@@ -1,0 +1,68 @@
+{
+  "engine.py": [
+    [
+      "from .finance_reports import run_report, report_params, finance_pdf_followup",
+      "from .finance_reports import run_report, report_params, finance_pdf_followup, freeze_report\nfrom .finance_confirmation import prepare_finance, handle_finance_control"
+    ],
+    [
+      "        # A PDF conversion of an explicitly referenced financial report must",
+      "        finance_control=handle_finance_control(self,text)\n        if finance_control is not None:return finance_control,None\n        # A PDF conversion of an explicitly referenced financial report must"
+    ],
+    [
+      "            parsed=self._fix_recipient(text,parsed,None if fresh_doc else draft)\n            parsed=improve_document_nlu(text,parsed,None if fresh_doc else draft)",
+      "            if parsed.get('action') not in ('finance_add','finance_report','reminder_add','reminder_list'):\n                parsed=self._fix_recipient(text,parsed,None if fresh_doc else draft)\n                parsed=improve_document_nlu(text,parsed,None if fresh_doc else draft)"
+    ],
+    [
+      "        elif action=='finance_add':answer=self._finance_add(d)",
+      "        elif action=='finance_add':answer=prepare_finance(self,d)"
+    ],
+    [
+      "                answer,attachment=run_report(self.business_bridge,d,self.s.out_dir)\n                if attachment is not None or answer.startswith('📊 Keuangan '):",
+      "                try:d=freeze_report(d,datetime.now(self.s.tz))\n                except (ValueError,TypeError):return 'Periode atau filter laporan tidak valid.',None\n                answer,attachment=run_report(self.business_bridge,d,self.s.out_dir)\n                if attachment is not None or answer.startswith('📊 Keuangan '):"
+    ],
+    [
+      "💰 \"Catat pengeluaran bensin 50 ribu\", \"Laporan keuangan bulan ini\", \"Kirim PDF ringkasan keuangan Desember 2026\".",
+      "💰 \"Catat pengeluaran bensin 50 ribu\" (periksa rancangan, lalu /konfirmasiuang KODE), \"Laporan keuangan bulan ini\", \"Kirim PDF ringkasan keuangan Desember 2026\"."
+    ]
+  ],
+  "finance_reports.py": [
+    [
+      "def run_report(bridge, d, out_dir):",
+      "def freeze_report(d, now):\n    \"\"\"Retain the absolute period selected at execution, not a moving relative label.\"\"\"\n    params,fmt,detail=report_params(d)\n    result={k:v for k,v in params.items() if k!='scope'}\n    scope=params['scope']\n    if scope=='month':\n        result['period']=now.strftime('%Y-%m')\n    elif scope=='today':\n        result.update(period='all',start_date=now.date().isoformat(),end_date=now.date().isoformat())\n    else:\n        result['period']=scope\n    return {**result,'format':fmt,'detail':detail}\n\n\ndef run_report(bridge, d, out_dir):"
+    ]
+  ],
+  "brain.py": [
+    [
+      "from .retrieval_guard import SECRET",
+      "from .retrieval_guard import SECRET\nfrom .finance_confirmation import is_finance_control"
+    ],
+    [
+      "VERSION='RC5d-r1'",
+      "VERSION='RC5d-r2'"
+    ],
+    [
+      "    if text.startswith('/') or DIRECT.search(text) or CONFIRM.fullmatch(text):return engine.handle(text)",
+      "    if is_finance_control(text) or text.startswith('/') or DIRECT.search(text) or CONFIRM.fullmatch(text):return engine.handle(text)"
+    ],
+    [
+      "    kind=explicit_kind(text)\n    if kind:return new_document(engine,text,kind)",
+      "    if CREATE.search(text) and re.search(r'(?i)\\b(?:jangan|ora|ojo|tidak|not)\\s+(?:dibuat|dibikin|diproses|dikerjakan|buat(?:kan)?|bikin(?:kan)?)\\b',text):\n        return 'Baik, dokumen tidak dibuat. Draft aktif tidak diubah.',None\n    kind=explicit_kind(text)\n    if kind:return new_document(engine,text,kind)"
+    ]
+  ],
+  "business_bridge.py": [
+    [
+      "import httpx\n",
+      "import httpx\nfrom .finance_confirmation import is_finance_control\n"
+    ],
+    [
+      "        if not text:return None\n        # Ignore writes",
+      "        if not text or is_finance_control(text):return None\n        # Ignore writes"
+    ]
+  ],
+  "ai.py": [
+    [
+      "  category='transportasi', note='bensin'. Pemasukan=income.",
+      "  category='transportasi', note='bensin'. Pemasukan=income.\n  finance_add hanya untuk permintaan eksplisit mencatat SATU transaksi, bukan pertanyaan,\n  simulasi, perkiraan, pembatalan, atau cerita mengenai transaksi. Jika beberapa transaksi,\n  minta rincian satu per satu. Backend membuat rancangan; konfirmasi kode wajib sebelum pencatatan.\n  Jangan menganggap 'iya' atau 'oke' sebagai perintah mencatat uang."
+    ]
+  ]
+}
