@@ -82,7 +82,7 @@ class BusinessBridge:
                 f"   Status: {j['status'].replace('_',' ')} | Teknisi: {j.get('technician') or '-'}\n"
                 f"   Keluhan: {(j.get('problem') or '-')[:200]} | Foto: {j.get('photo_count',0)}")
 
-    def answer(self,text):
+    def answer(self,text,*,ai_finance=True):
         text=(text or '').strip()
         low=text.casefold()
         if not text:return None
@@ -99,7 +99,7 @@ class BusinessBridge:
         # Natural-language financial intents must be interpreted by the AI Engine.
         # Preserve explicit slash shortcuts only, and do not let job/document keywords
         # steal a financial query (e.g. 'pengeluaran servis Desember').
-        if finance_word and low not in {'/keuangan','/finance'}:
+        if ai_finance and finance_word and low not in {'/keuangan','/finance'}:
             return None
         # For a photo query, photo of a repair ticket is always intended.
         if not (wants_photo or jobs_word or customers_word or finance_word or docs_word):
