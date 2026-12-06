@@ -1,0 +1,88 @@
+{
+  "engine.py": [
+    [
+      "from . import reminder_manager as reminders",
+      "from . import reminder_manager as reminders\nfrom . import invoice_payment as invoice_pay"
+    ],
+    [
+      "        if text.casefold() in reminders.LIST:return self._reminder_list(),None",
+      "        if text.casefold() in reminders.LIST:return self._reminder_list(),None\n        if invoice_pay.domain(text) and not reminders.is_reminder_request(text):\n            # Interpret payment-related language without exposing an active document draft.\n            try:plan=self.ai.understand(text,[],None)\n            except RuntimeError:return 'AI belum dapat membaca permintaan pembayaran. Coba lagi.',None\n            action=plan.get('action');data=plan.get('data') or {}\n            if action=='invoice_payment_prepare':\n                if re.search(r'(?i)\\b(?:jangan|tidak usah|tidak perlu|belum mau)\\s+(?:tolong\\s+)?(?:catat|simpan|bayar|lunasi)',text):\n                    return 'Tidak ada pembayaran yang dibuat.',None\n                return invoice_pay.prepare(self,data),None\n            if action=='receivables_report':\n                if self.business_bridge is None or not self.business_bridge.token:return 'Integrasi Dashboard belum aktif.',None\n                return self.business_bridge.receivables(data),None\n            if action=='clarify':return str(data.get('question') or plan.get('ambiguity') or plan.get('reply') or 'Sebutkan invoice, nominal, dan tanggal pembayaran.'),None\n            return 'Apakah Anda ingin mencatat pembayaran invoice atau melihat status piutang? Tidak ada uang yang dicatat.',None"
+    ]
+  ],
+  "brain.py": [
+    [
+      "from .reminder_manager import is_reminder_request",
+      "from .reminder_manager import is_reminder_request\nfrom .invoice_payment import domain as invoice_payment_domain"
+    ],
+    [
+      "    if re.search(r'\\b(?:piutang|tagihan|jatuh tempo|pelunasan|pembayaran invoice|invoice.*(?:lunas|dibayar|bayar))\\b',low):return engine.handle(text)",
+      "    if invoice_payment_domain(text):return engine.handle(text)\n    if re.search(r'\\b(?:piutang|tagihan|jatuh tempo|pelunasan|pembayaran invoice|invoice.*(?:lunas|dibayar|bayar))\\b',low):return engine.handle(text)"
+    ]
+  ],
+  "business_bridge.py": [
+    [
+      "from .reminder_manager import is_reminder_request",
+      "from .reminder_manager import is_reminder_request\nfrom .invoice_payment import domain as invoice_payment_domain"
+    ],
+    [
+      "    def photo_bytes(self, pid):",
+      "    def post(self,path,data):\n        if len(self.token)<32:raise ConnectionError('Dashboard bridge is not configured')\n        if path not in ('payment-drafts','payment-drafts/action'):raise ValueError('Unsupported bridge write')\n        response=self.http.post(self.base+'/api/bridge/'+path,json=data,headers={'X-Tosbot-Bridge-Key':self.token})\n        response.raise_for_status()\n        return response.json()\n\n    def photo_bytes(self, pid):"
+    ],
+    [
+      "if not text or is_finance_control(text) or is_briefing_request(text) or is_reminder_request(text):return None",
+      "if not text or is_finance_control(text) or is_briefing_request(text) or is_reminder_request(text) or invoice_payment_domain(text):return None"
+    ]
+  ],
+  "bot.py": [
+    [
+      "from . import reminder_manager as reminders",
+      "from . import reminder_manager as reminders\nfrom . import invoice_payment as invoice_pay"
+    ],
+    [
+      "elif isinstance(reply,reminders.ReminderMessage):",
+      "elif isinstance(reply,(reminders.ReminderMessage,invoice_pay.PaymentMessage)):"
+    ],
+    [
+      "def _finance_callback(update,tg,engine,s,db=None,bot_user_id=0):",
+      "def _finance_callback(update,tg,engine,s,db=None,bot_user_id=0,business_bridge=None):"
+    ],
+    [
+      "    reminder=isinstance(data,str) and data.startswith('rem:')",
+      "    reminder=isinstance(data,str) and data.startswith('rem:')\n    payment=isinstance(data,str) and invoice_pay.CALLBACK.fullmatch(data) is not None"
+    ],
+    [
+      "if (not m and not reminder) or not isinstance(chat_id,int)",
+      "if (not m and not reminder and not payment) or not isinstance(chat_id,int)"
+    ],
+    [
+      "        if reminder:\n            reply=reminders.act(scoped.db,chat_id,s.tz,data)",
+      "        if payment:\n            reply=invoice_pay.callback(business_bridge,chat_id,user['id'],data)\n        elif reminder:\n            reply=reminders.act(scoped.db,chat_id,s.tz,data)"
+    ],
+    [
+      "reply.keyboard if isinstance(reply,reminders.ReminderMessage) else []",
+      "reply.keyboard if isinstance(reply,(reminders.ReminderMessage,invoice_pay.PaymentMessage)) else []"
+    ],
+    [
+      "        _finance_callback(update,tg,engine,s,db,bot_user_id)",
+      "        _finance_callback(update,tg,engine,s,db,bot_user_id,business_bridge)"
+    ],
+    [
+      "    ack('Diproses. Lihat hasil pengingat.' if reminder else 'Diproses. Lihat hasil transaksi.')",
+      "    if payment and not isinstance(reply,invoice_pay.PaymentMessage):\n        # Keep the existing buttons when the request fails or the result is\n        # ambiguous; the same Save action remains safe to retry.\n        ack('Pembayaran belum terkonfirmasi. Lihat pesan.')\n        try:tg.say(chat_id,str(reply),message_thread_id=msg.get('message_thread_id'))\n        except Exception:log.warning('payment error delivery failed')\n        return\n    ack('Diproses. Lihat hasil pengingat.' if reminder else 'Diproses. Lihat hasil transaksi.')"
+    ]
+  ],
+  "ai.py": [
+    [
+      "'finance_add','finance_report','receivables_report','briefing_report'",
+      "'finance_add','finance_report','receivables_report','invoice_payment_prepare','briefing_report'"
+    ],
+    [
+      "finance_add | finance_report | receivables_report | briefing_report",
+      "finance_add | finance_report | receivables_report | invoice_payment_prepare | briefing_report"
+    ],
+    [
+      "Pencatatan pembayaran invoice dilakukan dari menu dokumen Dashboard; jangan arahkan ke finance_add karena bisa menggandakan pemasukan. Jika user meminta mencatat pembayaran invoice gunakan clarify dengan arahan Dashboard.",
+      "Jika pengguna secara eksplisit meminta mencatat pembayaran invoice yang benar-benar sudah diterima, gunakan invoice_payment_prepare (hanya membuat rancangan, belum mencatat kas). Jangan gunakan finance_add. data={q: nomor invoice atau nama pelanggan yang disebut, amount: integer rupiah positif, date: YYYY-MM-DD atau null bila tidak disebut, note: string}. Jangan menebak nominal pelunasan, nama, atau tanggal. Jika nominal atau invoice tidak jelas, clarify. Pertanyaan, contoh, rencana membayar, pengingat, instruksi negatif, dan permintaan membatalkan pembayaran bukan permintaan mencatat pembayaran."
+    ]
+  ]
+}

@@ -6,6 +6,7 @@ from .retrieval_guard import SECRET
 from .finance_confirmation import is_finance_control
 from .daily_briefing import is_briefing_request
 from .reminder_manager import is_reminder_request
+from .invoice_payment import domain as invoice_payment_domain
 
 LOG=logging.getLogger(__name__)
 VERSION='RC5d-r2'
@@ -196,6 +197,7 @@ def dispatch(update,engine,text,s):
     if len(text)>3000:return 'Pesan terlalu panjang untuk AI Brain (maksimal 3000 karakter).',None
     if protected(text):return 'Pesan terindikasi sensitif; tidak diteruskan ke AI Brain. Gunakan alur lokal yang sesuai tanpa menuliskan kredensial.',None
 
+    if invoice_payment_domain(text):return engine.handle(text)
     if re.search(r'\b(?:piutang|tagihan|jatuh tempo|pelunasan|pembayaran invoice|invoice.*(?:lunas|dibayar|bayar))\b',low):return engine.handle(text)
     if is_briefing_request(text) or is_reminder_request(text):return engine.handle(text)
     # TOSBOT_FINANCE_AI_ROUTING
