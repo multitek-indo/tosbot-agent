@@ -5,7 +5,7 @@ import time
 from datetime import datetime,timedelta
 from pathlib import Path
 from uuid import uuid4
-from .ai import AI
+from .ai import AI, validate_action
 from .finance_reports import run_report, report_params, finance_pdf_followup, freeze_report
 from .finance_confirmation import prepare_finance, handle_finance_control
 from .daily_briefing import READ, is_briefing_request, read_briefing
@@ -536,6 +536,7 @@ class Engine:
             # Interpret payment-related language without exposing an active document draft.
             try:plan=self.ai.understand(text,[],None)
             except RuntimeError:return 'AI belum dapat membaca permintaan pembayaran. Coba lagi.',None
+            plan=validate_action(text,plan)
             action=plan.get('action');data=plan.get('data') or {}
             if action=='invoice_payment_prepare':
                 if re.search(r'(?i)\b(?:jangan|tidak usah|tidak perlu|belum mau)\s+(?:tolong\s+)?(?:catat|simpan|bayar|lunasi)',text):
@@ -720,6 +721,7 @@ class Engine:
             if patch:
                 parsed={'action':'document_update','data':{'patch':patch}}
                 parsed=improve_document_nlu(text,parsed,draft)
+        parsed=validate_action(text,parsed)
         action=parsed.get('action');d=parsed.get('data',{})
         self.db.audit(self.s.owner_id,action)
         attachment=None

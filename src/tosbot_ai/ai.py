@@ -210,6 +210,43 @@ def extract_json(s: str) -> dict | None:
             except json.JSONDecodeError: pass
         return None
 
+# Narrow evidence checks for model-proposed writes. These do not infer
+# intents, dates, amounts or times; they reject unsupported actions.
+_REMINDER_SIGNAL=re.compile(r'(?i)\b(?:ingatkan|ingetin|ingetkan|pengingat|reminder|elingke|elingno|elingna|elingaken)\b')
+_REMINDER_NEGATION=re.compile(r'(?i)\b(?:jangan|tidak\s+perlu|tidak\s+usah|nggak\s+usah|gak\s+usah|ora\s+usah|ojo|mboten\s+perlu)\s+(?:tolong\s+)?(?:ingatkan|ingetin|ingetkan|buat(?:kan)?\s+(?:pengingat|reminder)|elingke|elingno|elingna|elingaken)\b')
+_WORD_NUMBER=r'(?:nol|satu|dua|tiga|empat|lima|enam|tujuh|delapan|sembilan|sepuluh|sebelas|dua\s+belas|setengah|separo|setunggal|kalih|telu|papat|enem|pitu|wolu|songo|sanga)'
+_TIME_EVIDENCE=re.compile(
+    r'(?i)\b(?:jam|pukul|pkl|tabuh)\s*\.?\s*(?:[0-2]?\d\b|'+_WORD_NUMBER+r'\b)'
+    r'|\b(?:[01]?\d|2[0-3])[:.][0-5]\d\s*(?:wib|wita|wit|am|pm|pagi|siang|sore|malam)\b'
+    r'|\b(?:[01]?\d|2[0-3]):[0-5]\d\b'
+    r'|\b(?:\d+|'+_WORD_NUMBER+r')\s*(?:menit|jam|minute|hour)s?\s+(?:lagi|dari\s+sekarang|kemudian)\b'
+    r'|\b(?:dalam|setelah)\s+(?:\d+|'+_WORD_NUMBER+r')\s*(?:menit|jam)\b'
+)
+_FUTURE_STATEMENT=re.compile(r'(?i)^\s*(?:(?:saya|aku|kami|kita)\s+)?(?:rencana(?:nya)?|berencana|niat(?:nya)?)\b')
+_INVOICE_PAYMENT=re.compile(r'(?i)\b(?:invoice|faktur|tagihan|piutang)\b')
+_EXPLICIT_ASK=re.compile(r'(?i)\b(?:tolong|mohon|catat(?:kan)?|rekam|simpan|ingatkan|ingetin|pengingat|reminder|cek|tampilkan|berapa|bagaimana|apakah|kapan|lihat|laporkan|buat(?:kan)?)\b')
+
+def _clarify(question):
+    return {'action':'clarify','data':{},'confidence':1.0,'ambiguity':question,
+            'reply_hint':'Informasi belum lengkap; tidak ada perubahan data.'}
+
+def validate_action(text,parsed):
+    """Conservative post-NLU gate. Current user message is the evidence.
+    History alone must not authorize a new reminder or supply a guessed time.
+    """
+    action=parsed.get('action')
+    if (_FUTURE_STATEMENT.search(text) and _INVOICE_PAYMENT.search(text)
+            and not _EXPLICIT_ASK.search(text) and '?' not in text
+            and action not in ('chat','clarify')):
+        return _clarify('Apakah ini hanya rencana, atau Anda ingin membuat pengingat atau mencatat pembayaran yang sudah diterima?')
+    if action!='reminder_add':return parsed
+    if not _REMINDER_SIGNAL.search(text) or _REMINDER_NEGATION.search(text):
+        return _clarify('Apakah Anda memang ingin membuat pengingat baru? Tidak ada pengingat yang disimpan.')
+    if not _TIME_EVIDENCE.search(text):
+        return _clarify('Jam berapa pengingatnya? Ulangi permintaan pengingat beserta jam atau durasi yang diinginkan.')
+    return parsed
+
+
 class AI:
     def __init__(self,s:Settings): self.s=s
 
@@ -294,6 +331,7 @@ class AI:
         # A meaningful clarification is already a valid answer. Do not spend
         # another model call trying to guess intentionally missing user facts.
         # Repair only malformed clarification or an empty document patch.
+        parsed=validate_action(text,parsed)
         ambiguity=parsed.get('ambiguity')
         needs_repair=(parsed.get('action')=='clarify' and not (isinstance(ambiguity,str) and ambiguity.strip()) and len(text.split())>=4) or (
             parsed.get('action')=='document_update' and not parsed['data'].get('patch'))
@@ -312,7 +350,7 @@ class AI:
                         parsed=repaired
             except RuntimeError:
                 pass
-        return parsed
+        return validate_action(text,parsed)
 
     def converse(self,text:str,history:list,draft:dict|None=None) -> str:
         messages=[{'role':'system','content':CHAT_SYSTEM}]
