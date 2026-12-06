@@ -160,7 +160,7 @@ class DocumentCreate(BaseModel):
 
 @app.get('/healthz')
 def health():
-    return {'status':'ok','app':'tosbot-dashboard','version':'0.4.0-rc.2'}
+    return {'status':'ok','app':'tosbot-dashboard','version':'0.4.0-rc.3'}
 
 
 @app.get('/', response_class=HTMLResponse)
@@ -197,7 +197,7 @@ def logout(request:Request, response:Response, session=Depends(csrf)):
 
 @app.get('/api/me')
 def me(session=Depends(require_session)):
-    return {'username':session['name'],'csrf':session['csrf'],'app_version':'0.4.0-rc.2'}
+    return {'username':session['name'],'csrf':session['csrf'],'app_version':'0.4.0-rc.3'}
 
 
 def data_rows(query, args=()):
@@ -671,7 +671,7 @@ def download_document(source:str,docid:int,session=Depends(require_session)):
 
 @app.get('/api/reminders')
 def reminders(session=Depends(require_session)):
-    return imported_rows('reminders',100)
+    return imported_rows('reminders',-1)
 
 
 @app.get('/api/server')

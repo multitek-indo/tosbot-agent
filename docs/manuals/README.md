@@ -14,3 +14,5 @@ Baca [panduan R10](../R10_RELEASE_CANDIDATE.md) dan [catatan rilis](../RELEASE_N
 Tambahan R10.1: [indikator Ringkasan bisnis dan panduan upgrade](../BUSINESS_OVERVIEW_R101.md). Manual utama tetap mencatat acuan edisi awal R10.
 
 Tambahan R11: [Nextcloud File Search — penggunaan, konfigurasi dan troubleshooting](../NEXTCLOUD_FILE_SEARCH_R11.md).
+
+Tambahan R12: [Dashboard Workspace: filter, sortir, pagination dan navigasi](../DASHBOARD_WORKSPACE_R12.md).
