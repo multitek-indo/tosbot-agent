@@ -160,7 +160,7 @@ class DocumentCreate(BaseModel):
 
 @app.get('/healthz')
 def health():
-    return {'status':'ok','app':'tosbot-dashboard','version':'0.4.0-rc.1'}
+    return {'status':'ok','app':'tosbot-dashboard','version':'0.4.0-rc.2'}
 
 
 @app.get('/', response_class=HTMLResponse)
@@ -197,7 +197,7 @@ def logout(request:Request, response:Response, session=Depends(csrf)):
 
 @app.get('/api/me')
 def me(session=Depends(require_session)):
-    return {'username':session['name'],'csrf':session['csrf'],'app_version':'0.4.0-rc.1'}
+    return {'username':session['name'],'csrf':session['csrf'],'app_version':'0.4.0-rc.2'}
 
 
 def data_rows(query, args=()):
@@ -255,10 +255,19 @@ def overview(session=Depends(require_session)):
         recent=[dict(x) for x in con.execute('SELECT j.*,c.name customer FROM jobs j JOIN customers c ON c.id=j.customer_id ORDER BY j.created_at DESC LIMIT 6')]
     docs=all_documents()
     docsum=sum(int(d['total']) for d in docs if d['kind']=='invoice')
+    snapshot=snapshot_status()
+    # report aggregates are computed before pagination, from the same active documents.
+    balances=ar.report(docs,snapshot,limit=1)
+    business={'offer_total':sum(int(d['total']) for d in docs if d['kind']=='offer'),
+              'invoice_count':sum(d['kind']=='invoice' for d in docs),
+              'offer_count':sum(d['kind']=='offer' for d in docs),
+              'outstanding':balances['outstanding'],'paid':balances['paid'],'overdue':balances['overdue'],
+              'tracked_count':balances['tracked_count'],'untracked_count':balances['untracked_count'],
+              'review_count':balances['review_count'],'missing_tracked_count':balances['missing_tracked_count']}
     trend=month_trend()
     return {'customers':c,'active_jobs':j,'completed_jobs':completed,'invoice_total':docsum,
             'trend':trend,'recent_jobs':recent,'recent_documents':docs[:6],
-            'snapshot':snapshot_status()}
+            'business':business,'snapshot':snapshot}
 
 
 def snapshot_status():

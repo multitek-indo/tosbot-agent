@@ -1,0 +1,3 @@
+# TosBot v1.14.0-rc.2 — Business Overview R10.1
+
+Agent 1.14.0-rc.2 · Dashboard 0.4.0-rc.2. Official prerelease, not stable certification. All R1–R10 features retained; adds separate active offer total, verified receivables, tracked payments and overdue receivables, and warnings for unknown/review/missing accounts and stale snapshots. No schema changes. Archive and restore affect only applicable metrics; payments do not change issued invoice value. Manual and README included in this tag. Fresh core installer and regression gates required before publishing. See docs/BUSINESS_OVERVIEW_R101.md. Full ONNX/WebDAV and actual Telegram/browser acceptance remain incomplete.

@@ -1,12 +1,12 @@
 # TosBot AI Agent + Operations Dashboard
 
-[![Release](https://img.shields.io/badge/release-v1.14.0--rc.1-blue)](https://github.com/multitek-indo/tosbot-agent/releases/tag/v1.14.0-rc.1) [![CI](https://github.com/multitek-indo/tosbot-agent/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/multitek-indo/tosbot-agent/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/badge/release-v1.14.0--rc.2-blue)](https://github.com/multitek-indo/tosbot-agent/releases/tag/v1.14.0-rc.2) [![CI](https://github.com/multitek-indo/tosbot-agent/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/multitek-indo/tosbot-agent/actions/workflows/ci.yml)
 
 Asisten operasional melalui Telegram dan dashboard web untuk administrasi bisnis, keuangan, invoice, servis, pengingat, Knowledge Base dan pengelolaan VPS.
 
-**Agent:** v1.14.0-rc.1 · **Dashboard:** v0.4.0-rc.1  
+**Agent:** v1.14.0-rc.2 · **Dashboard:** v0.4.0-rc.2  
 **Platform:** Ubuntu 24.04, systemd, Python, SQLite  
-**Status:** prerelease resmi R1–R10; fresh Core CI lulus. Bukan sertifikasi stable.
+**Status:** kandidat R10.1; publikasi setelah regression dan fresh Core CI lulus. Bukan sertifikasi stable.
 
 ## 📚 Manual Book — Bahasa Indonesia
 
@@ -15,7 +15,7 @@ Asisten operasional melalui Telegram dan dashboard web untuk administrasi bisnis
 | **User Manual Book R10** | 12 bab — cara menggunakan Telegram, dashboard, pembuatan PDF, keuangan, piutang, pembayaran, pelanggan, servis, pengingat, arsip dan Knowledge Base | [Baca User Manual](docs/manuals/TosBot_User_Manual_R10.md) |
 | **Engineer Manual Book R10** | 13 bab — instalasi dari VPS kosong, Core/Full, konfigurasi, integrasi, backup, restore, migrasi, upgrade dan troubleshooting | [Baca Engineer Manual](docs/manuals/TosBot_Engineer_Manual_R10.md) |
 
-[Folder semua manual](docs/manuals/) · [Release terbaru](https://github.com/multitek-indo/tosbot-agent/releases/tag/v1.14.0-rc.1) · [Panduan instalasi R10](docs/R10_RELEASE_CANDIDATE.md) · [Catatan rilis](docs/RELEASE_NOTES_V1_14_RC1.md)
+[Folder semua manual](docs/manuals/) · [Release terbaru](https://github.com/multitek-indo/tosbot-agent/releases/tag/v1.14.0-rc.2) · [Panduan instalasi R10](docs/R10_RELEASE_CANDIDATE.md) · [Catatan rilis](docs/RELEASE_NOTES_V1_14_RC2.md)
 
 Buku panduan adalah edisi web Markdown yang dapat dibaca langsung di GitHub. Gunakan versi R10 ini sebagai acuan utama; panduan historis v1.13.1 bukan prosedur upgrade VPS yang sudah dikustomisasi.
 
@@ -32,7 +32,7 @@ Buku panduan adalah edisi web Markdown yang dapat dibaca langsung di GitHub. Gun
 | Pengingat | Satu kali, harian, mingguan, geser jadwal, snooze, pembatalan dan ringkasan harian |
 | Knowledge Base (Full) | WebDAV privat, OCR, pencarian bukti lokal dan indeks ONNX; memori privat lokal |
 | VPS | Monitoring sistem, diagnostik dan administrasi Linux sesuai izin |
-| Dashboard | Login administrator, branding web, ringkasan, data bisnis dan statistik sistem |
+| Dashboard | Login administrator, branding web, delapan indikator ringkasan (invoice, penawaran, piutang dan pembayaran terpisah), data bisnis dan statistik sistem |
 
 Dashboard dan Agent menggunakan database SQLite terpisah. Snapshot Agent disinkronkan sekitar dua menit sekali; bridge lokal menyediakan pembacaan data dan alur pembayaran invoice terkontrol. Snapshot bukan sinkronisasi dua arah penuh.
 
@@ -43,7 +43,7 @@ Dashboard dan Agent menggunakan database SQLite terpisah. Snapshot Agent disinkr
 ```bash
 sudo apt-get update
 sudo apt-get install -y git ca-certificates curl
-git clone --branch v1.14.0-rc.1 https://github.com/multitek-indo/tosbot-agent.git
+git clone --branch v1.14.0-rc.2 https://github.com/multitek-indo/tosbot-agent.git
 cd tosbot-agent
 cat VERSION dashboard/VERSION
 sudo bash scripts/install_production.sh --core-only
@@ -107,6 +107,10 @@ docs/              Catatan fitur, rilis dan histori teknis
 - Gunakan Engineer Manual untuk prosedur backup konsisten, restore, troubleshooting dan benchmark. Jangan commit kredensial, database, PDF pelanggan atau model privat.
 - Script dalam [histori deployment](docs/DEPLOYMENT_HISTORY_R8_R92.md) ditujukan untuk baseline VPS tertentu. Bukan installer universal.
 - [Panduan teknisi historis](docs/TECHNICIAN_GUIDE_ID.md) · [Production Master](docs/PRODUCTION_MASTER.md) · [Trusted group (opsional)](TRUSTED_GROUP_SETUP.md).
+
+## Ringkasan bisnis R10.1
+
+Lihat [definisi indikator dan prosedur upgrade](docs/BUSINESS_OVERVIEW_R101.md). Invoice dan penawaran aktif dihitung terpisah; tempat sampah dikecualikan. Piutang, pembayaran terlacak dan tunggakan dihitung oleh mesin piutang yang sama dengan menu dokumen. Pembayaran terlacak mencakup saldo awal, bukan jumlah pemasukan kas. Data belum terverifikasi, konflik dan snapshot lama diberi peringatan.
 
 ## Pengujian dan batasan
 
