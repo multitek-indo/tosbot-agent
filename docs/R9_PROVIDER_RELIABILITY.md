@@ -1,0 +1,7 @@
+# R9 follow-up: provider availability and missing-fact clarification
+
+Baseline (38 cases per provider): Groq 6 pass, 32 HTTP 429, no scored mismatches; Gemini 33 pass, 2 mismatches, 3 HTTP 429. No claim of Groq's comparative accuracy from six valid responses. N05 was a future-payment statement classified as a read-only report; R04 supplied an unstated reminder time. No production operations were executed in the benchmark.
+
+On HTTP 429, skip the affected provider for its Retry-After duration (seconds or HTTP date; default 60 seconds if unavailable). Shared across AI instances in the same bot process, keyed by provider/config/model; in-memory only. Continue existing Groq-first fallback to Gemini, no sleeping in production and no automatic model switch. Cooldown is not a quota increase, not shared across separate processes (including benchmark), and a restart resets it. Do not log keys or response bodies. Clarify with a meaningful question without automatic repair; repair malformed clarifications and empty document patches. Prompt distinguishes future statements from actual action and requires a real user-specified reminder time. No keyword-only intent classifier; semantic improvement still needs live retest.
+
+Benchmark now supports explicit targeted IDs, slower default pacing and stopping after consecutive errors. Skipped cases remain in planned denominator; partial/targeted runs must not be represented as a full comparable score. Existing fixture denominator unchanged. No production DB/Telegram modifications.

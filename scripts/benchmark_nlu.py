@@ -68,9 +68,12 @@ def main():
     ap.add_argument('--provider',choices=['groq','gemini','both'],default='groq')
     ap.add_argument('--suite',choices=['quick','full'],default='quick')
     ap.add_argument('--output',type=Path,required=True)
-    ap.add_argument('--delay',type=float,default=1.0)
+    ap.add_argument('--delay',type=float,default=30.0)
+    ap.add_argument('--ids',help='Comma-separated case IDs; report is a separate targeted run')
+    ap.add_argument('--stop-after-errors',type=int,default=2,help='Stop a provider after this many consecutive errors; remaining cases are not attempted')
     args=ap.parse_args()
-    if not 0<=args.delay<=60:ap.error('delay must be between 0 and 60 seconds')
+    if not 0<=args.delay<=600:ap.error('delay must be between 0 and 600 seconds')
+    if args.stop_after_errors<1:ap.error('stop-after-errors must be positive')
     if os.geteuid()!=0:raise SystemExit('Run as root to read the service provider configuration.')
     os.umask(0o077)
     # Validate output path before making paid/rate-limited API requests.
@@ -91,9 +94,13 @@ def main():
         raw=args.fixtures.read_bytes()
         cases=json.loads(raw)
         chosen=[c for c in cases if args.suite=='full' or c.get('quick')]
-        report={'fixture_clock':FIXED,'fixture_sha256':hashlib.sha256(raw).hexdigest(),
+        if args.ids:
+            ids={x.strip() for x in args.ids.split(',') if x.strip()}
+            if not ids or not ids<={c['id'] for c in cases}:raise SystemExit('Unknown or empty case IDs')
+            chosen=[c for c in cases if c['id'] in ids]
+        report={'selected_ids':[c['id'] for c in chosen],'fixture_clock':FIXED,'fixture_sha256':hashlib.sha256(raw).hexdigest(),
                 'installed_ai_sha256':hashlib.sha256(Path(ai_module.__file__).read_bytes()).hexdigest(),
-                'suite':args.suite,'providers':{}}
+                'suite':'targeted' if args.ids else args.suite,'providers':{}}
         for provider in (['groq','gemini'] if args.provider=='both' else [args.provider]):
             cfg=replace(s,gemini_key='') if provider=='groq' else replace(s,groq_key='')
             key=cfg.groq_key if provider=='groq' else cfg.gemini_key
@@ -101,8 +108,12 @@ def main():
                 report['providers'][provider]={'status':'not_configured','planned':len(chosen)}
                 print(provider.upper(),': NOT CONFIGURED',flush=True);continue
             bot=ai_module.AI(cfg)
-            rows=[]
+            rows=[];consecutive=0
             for i,c in enumerate(chosen):
+                if consecutive>=args.stop_after_errors:
+                    rows.append({'id':c['id'],'group':c['group'],'status':'not_attempted','actual_action':None,
+                                 'expected_actions':c['actions'],'failed_fields':['unscored'],'latency_ms':None,'critical':bool(c.get('critical'))})
+                    continue
                 start=time.monotonic();action=None
                 try:
                     answer=bot.understand(c['text'],c.get('history',[]),c.get('draft'))
@@ -116,14 +127,16 @@ def main():
                      'expected_actions':c['actions'],'failed_fields':fields,'latency_ms':ms,'critical':bool(c.get('critical'))}
                 rows.append(row)
                 print(provider.upper(),c['id'],status.upper(),ms,'ms',','.join(fields),flush=True)
-                if i+1<len(chosen):time.sleep(args.delay)
+                consecutive=consecutive+1 if status=='provider_or_runtime_error' else 0
+                if i+1<len(chosen) and consecutive<args.stop_after_errors:time.sleep(args.delay)
             n=len(rows);passed=sum(r['status']=='pass' for r in rows);errors=sum(r['status']=='provider_or_runtime_error' for r in rows)
             critical=[r['id'] for r in rows if r['critical'] and r['status']!='pass']
-            scored=[r['latency_ms'] for r in rows if r['status']!='provider_or_runtime_error']
-            report['providers'][provider]={'status':'measured','planned':n,'passed':passed,'mismatched':n-passed-errors,
-                    'errors':errors,'pass_percent':round(100*passed/n,2),'critical_not_passed':critical,
+            skipped=sum(r['status']=='not_attempted' for r in rows)
+            scored=[r['latency_ms'] for r in rows if r['status'] in ('pass','mismatch')]
+            report['providers'][provider]={'status':'measured','planned':n,'passed':passed,'mismatched':n-passed-errors-skipped,
+                    'errors':errors,'not_attempted':skipped,'accuracy_on_scored':round(100*passed/len(scored),2) if scored else None,'pass_percent':round(100*passed/n,2),'critical_not_passed':critical,
                     'median_successful_response_ms':round(statistics.median(scored)) if scored else None,'cases':rows}
-            print(f'{provider.upper()} RESULT: {passed}/{n} PASS; {errors} ERROR; {len(critical)} CRITICAL NOT PASSED',flush=True)
+            print(f'{provider.upper()} RESULT: {passed}/{n} PASS; {errors} ERROR; {skipped} NOT ATTEMPTED; {len(critical)} CRITICAL NOT PASSED',flush=True)
             # Persist after each provider so an interruption during the next
             # provider does not erase the completed provider results.
             report_file.seek(0);json.dump(report,report_file,indent=2,ensure_ascii=False);report_file.truncate();report_file.flush()
