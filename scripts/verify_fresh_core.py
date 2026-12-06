@@ -44,7 +44,7 @@ def main():
     # the read-only snapshot service cannot recreate them in its sandbox.
     # This fixture never contacts Telegram or providers.
     proc=subprocess.Popen(['runuser','-u','tosbot-ai','--','env','PYTHONPATH=/opt/tosbot-ai/src','/opt/tosbot-ai/venv/bin/python','-c',
-        'from pathlib import Path; from tosbot_ai.storage import Store; from tosbot_ai import __version__; from tosbot_ai import bot,brain,reminder_manager,invoice_payment,ai; assert __version__=="1.14.0-rc.2"; s=Store(Path("/var/lib/tosbot-ai/tosbot.sqlite3")); print("READY",flush=True); import sys; sys.stdin.read(); s.db.close()'],
+        'from pathlib import Path; from tosbot_ai.storage import Store; from tosbot_ai import __version__; from tosbot_ai import bot,brain,reminder_manager,invoice_payment,ai,nextcloud_search; assert __version__=="1.14.0-rc.2"; s=Store(Path("/var/lib/tosbot-ai/tosbot.sqlite3")); print("READY",flush=True); import sys; sys.stdin.read(); s.db.close()'],
         stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True)
     try:
         assert proc.stdout.readline().strip()=='READY','Agent DB fixture startup failed'

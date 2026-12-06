@@ -12,3 +12,5 @@ Acuan: Agent **v1.14.0-rc.1**, Dashboard **v0.4.0-rc.1**, tag [v1.14.0-rc.1](htt
 Baca [panduan R10](../R10_RELEASE_CANDIDATE.md) dan [catatan rilis](../RELEASE_NOTES_V1_14_RC1.md) sebelum instalasi. Panduan teknisi v1.13.1 yang lama bersifat historis, bukan instruksi upgrade saat ini.
 
 Tambahan R10.1: [indikator Ringkasan bisnis dan panduan upgrade](../BUSINESS_OVERVIEW_R101.md). Manual utama tetap mencatat acuan edisi awal R10.
+
+Tambahan R11: [Nextcloud File Search — penggunaan, konfigurasi dan troubleshooting](../NEXTCLOUD_FILE_SEARCH_R11.md).

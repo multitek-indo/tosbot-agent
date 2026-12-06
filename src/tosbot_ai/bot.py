@@ -308,6 +308,9 @@ def process_update(update:dict,tg:Telegram,engine:Engine,s:Settings,terminal:Ter
     chat_id=chat.get('id')
     user_id=user.get('id')
     text=str(msg.get('text') or '').strip()
+    from . import nextcloud_search
+    if nextcloud_search.route(update,tg,s):
+        return
     if chat.get('type') in {'group','supergroup'}:
         _process_group(update,tg,s,group_assistant,bot_username,db,trusted_routers,bot_user_id,business_bridge)
         return

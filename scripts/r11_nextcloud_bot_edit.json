@@ -1,0 +1,4 @@
+[
+  "    text=str(msg.get('text') or '').strip()\n    if chat.get('type') in {'group','supergroup'}:",
+  "    text=str(msg.get('text') or '').strip()\n    from . import nextcloud_search\n    if nextcloud_search.route(update,tg,s):\n        return\n    if chat.get('type') in {'group','supergroup'}:"
+]
