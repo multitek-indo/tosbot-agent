@@ -165,7 +165,7 @@ Laporan lanjutan mempertahankan filter periode yang didukung. Jika ragu, sebutka
 
 ### Dashboard: pelanggan dan pekerjaan servis
 
-Ringkasan menampilkan pelanggan aktif, pekerjaan berjalan/selesai, nilai invoice terbit, arus kas enam bulan dan kondisi VPS. Klik Segarkan jika ingin memuat ulang data.
+Pada R10.1, Ringkasan menampilkan pelanggan aktif, pekerjaan berjalan/selesai, nilai invoice aktif, nilai penawaran aktif, piutang terverifikasi, pembayaran terlacak (termasuk saldo awal), dan piutang lewat jatuh tempo, selain arus kas enam bulan dan kondisi VPS. Klik Segarkan jika ingin memuat ulang data. Penawaran dan invoice di tempat sampah tidak dihitung. Penghapusan penawaran tidak mengurangi nilai invoice. Pembayaran terlacak bukan total arus kas. Peringatan invoice belum diverifikasi, perlu diperiksa atau sumber hilang menunjukkan bahwa angka piutang belum lengkap. Baca [tambahan R10.1](../BUSINESS_OVERVIEW_R101.md).
 
 **Mendaftarkan pelanggan**
 

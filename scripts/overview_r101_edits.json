@@ -1,0 +1,26 @@
+{
+  "dashboard/app/main.py": [
+    [
+      "    docsum=sum(int(d['total']) for d in docs if d['kind']=='invoice')\n    trend=month_trend()",
+      "    docsum=sum(int(d['total']) for d in docs if d['kind']=='invoice')\n    snapshot=snapshot_status()\n    # report aggregates are computed before pagination, from the same active documents.\n    balances=ar.report(docs,snapshot,limit=1)\n    business={'offer_total':sum(int(d['total']) for d in docs if d['kind']=='offer'),\n              'invoice_count':sum(d['kind']=='invoice' for d in docs),\n              'offer_count':sum(d['kind']=='offer' for d in docs),\n              'outstanding':balances['outstanding'],'paid':balances['paid'],'overdue':balances['overdue'],\n              'tracked_count':balances['tracked_count'],'untracked_count':balances['untracked_count'],\n              'review_count':balances['review_count'],'missing_tracked_count':balances['missing_tracked_count']}\n    trend=month_trend()"
+    ],
+    [
+      "            'trend':trend,'recent_jobs':recent,'recent_documents':docs[:6],\n            'snapshot':snapshot_status()}",
+      "            'trend':trend,'recent_jobs':recent,'recent_documents':docs[:6],\n            'business':business,'snapshot':snapshot}"
+    ]
+  ],
+  "dashboard/app/static/app.js": [
+    [
+      "${card('Nilai invoice terbit',idr(d.invoice_total),'▧','Bukan jumlah piutang / saldo')}</div><div class=\"panel-grid\">",
+      "${card('Nilai invoice aktif',idr(d.invoice_total),'▧',d.business?nf(d.business.invoice_count)+' invoice aktif · bukan kas':'Bukan jumlah piutang / saldo')}</div>${businessOverview(d)}<div class=\"panel-grid\">"
+    ],
+    [
+      "async function showOverview(){",
+      "function businessOverview(d){\n const b=d.business;\n if(!b)return '<div class=\"source-note\">Ringkasan bisnis belum tersedia. Segarkan halaman atau hubungi engineer.</div>';\n const warnings=[];\n if(b.untracked_count)warnings.push(nf(b.untracked_count)+' invoice belum diverifikasi');\n if(b.review_count)warnings.push(nf(b.review_count)+' invoice perlu diperiksa');\n if(b.missing_tracked_count)warnings.push(nf(b.missing_tracked_count)+' akun invoice tidak ditemukan di sumber aktif');\n if(!d.snapshot?.available)warnings.push('Snapshot Telegram belum tersedia');\n else if(d.snapshot.age_seconds>300)warnings.push('Snapshot Telegram lebih dari 5 menit');\n const note=warnings.length?'<div class=\"source-note\"><b>Perhatian:</b> '+esc(warnings.join(' · '))+'. Nilai piutang dan pembayaran hanya mencakup invoice terverifikasi. <button class=\"linkish\" data-view=\"documents\">Periksa invoice →</button></div>':'';\n return '<div class=\"panel-h\"><h2>Ringkasan bisnis</h2><button class=\"linkish\" data-view=\"documents\">Kelola invoice & penawaran →</button></div><div class=\"kpi-grid\">'\n +card('Nilai penawaran aktif',idr(b.offer_total),'▤',nf(b.offer_count)+' penawaran aktif · bukan omzet')\n +card('Piutang terverifikasi',idr(b.outstanding),'◉',nf(b.tracked_count)+' invoice terverifikasi · seluruh periode')\n +card('Pembayaran terlacak',idr(b.paid),'✓','Termasuk saldo awal · bukan arus kas')\n +card('Piutang lewat jatuh tempo',idr(b.overdue),'◷','Bagian dari piutang terverifikasi')\n +'</div>'+note;\n}\nasync function showOverview(){"
+    ],
+    [
+      "TosBot Dashboard v0.3.0 · Zona waktu Asia/Jakarta",
+      "TosBot Dashboard · Ringkasan bisnis R10.1 · Zona waktu Asia/Jakarta"
+    ]
+  ]
+}

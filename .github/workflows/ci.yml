@@ -49,9 +49,9 @@ jobs:
             exit 1
           fi
 
-  publish-r10-rc1:
+  publish-r101-rc2:
     # One explicitly authorized release merge only; never on PRs or later ordinary pushes.
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'multitek-indo/tosbot-agent' && startsWith(github.event.head_commit.message, 'Merge R10 release candidate v1.14.0-rc.1')
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'multitek-indo/tosbot-agent' && startsWith(github.event.head_commit.message, 'Merge R10.1 release candidate v1.14.0-rc.2')
     needs: [test, fresh-core]
     runs-on: ubuntu-24.04
     permissions:
@@ -65,9 +65,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(cat VERSION)" = '1.14.0-rc.1'
-          test "$(cat dashboard/VERSION)" = '0.4.0-rc.1'
-          tag='v1.14.0-rc.1'
+          test "$(cat VERSION)" = '1.14.0-rc.2'
+          test "$(cat dashboard/VERSION)" = '0.4.0-rc.2'
+          tag='v1.14.0-rc.2'
           # Never overwrite or move an existing tag/release.
           test -z "$(git ls-remote --tags origin "refs/tags/$tag")"
-          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false --title 'TosBot v1.14.0-rc.1 | R1–R10' --notes-file docs/RELEASE_NOTES_V1_14_RC1.md
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false --title 'TosBot v1.14.0-rc.2 | R10.1 Business Overview' --notes-file docs/RELEASE_NOTES_V1_14_RC2.md
