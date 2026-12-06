@@ -1,0 +1,41 @@
+# R11 — Nextcloud File Search
+
+Pencarian live nama file dan folder via [WebDAV SEARCH resmi Nextcloud](https://docs.nextcloud.com/server/stable/developer_manual/client_apis/WebDAV/search.html). Tidak membaca SQL internal, tidak mengunduh isi dokumen, tidak membuat public share, tidak mengubah file. Tidak mengirim query atau metadata hasil ke model eksternal. Telegram tetap menerima pesan pencarian dan hasil (cloud chat). Gunakan akun khusus non-admin dengan akses baca folder yang memang diizinkan. Tidak ada perluasan kebijakan trusted group; fitur baru hanya chat privat owner.
+
+## Konfigurasi pada VPS Agent
+
+Buat akun Nextcloud khusus, misalnya `tosbot-search`, bagikan folder yang diizinkan sebagai view-only, dan buat app password dari pengaturan pribadi Security/Sessions. Jangan gunakan akun superadmin atau password utama. Login sebagai akun tersebut untuk memastikan share sudah diterima dan nama folder benar.
+
+Buat /etc/tosbot-ai/nextcloud-search.json (root + grup runtime, mode 0640):
+
+```json
+{
+  "enabled": true,
+  "base_url": "https://cloud.example.com",
+  "username": "tosbot-search",
+  "folder": ""
+}
+```
+
+base_url adalah origin HTTPS saja, tanpa /remote.php atau trailing path. folder kosong berarti seluruh file yang dapat dibaca oleh akun tersebut; gunakan nama folder di root akun (misalnya Dokumen Kantor) untuk mempersempit. Simpan app password saja di /etc/tosbot-ai/nextcloud-search.password dengan mode 0640, root dan grup runtime Agent. Tidak ada token di Git. Jangan tampilkan isi kedua file dalam log publik. TLS tetap diverifikasi, redirect tidak diikuti. Konfigurasi dibaca ulang setiap permintaan.
+
+Uji dari VPS menggunakan service user yang sebenarnya:
+
+```bash
+sudo -u tosbot-ai env PYTHONPATH=/opt/tosbot-ai/src /opt/tosbot-ai/venv/bin/python -m tosbot_ai.nextcloud_search --check --query invoice
+```
+
+Jika service berjalan dengan user lain, sesuaikan. CLI hanya mencetak status dan jumlah kandidat. HTTP 207 valid dengan nol kandidat berarti search merespons, bukan bukti akses seluruh folder. 401/403: cek app password, hak akun dan kebijakan proxy. 404/405: cek scope, WebDAV dan proxy/tunnel yang mungkin memblokir SEARCH. TLS gagal: perbaiki sertifikat atau DNS, jangan nonaktifkan verifikasi.
+
+## Penggunaan Telegram
+
+- Cari file invoice PT Contoh
+- Cari folder manual di Nextcloud
+- File penawaran ada di mana?
+- /carifile LK-1900B
+- /carifolder administrasi
+- /nextcloudstatus
+
+Nama, lokasi, waktu modifikasi dan ukuran bila tersedia, serta tombol tautan internal file ID. Penerima harus login dan memiliki hak akses Nextcloud. Tidak ada public share. Maksimal lima hasil ditampilkan dari maksimal 16 respons server; kata kunci cocok dengan nama (semua token), bukan isi. Folder difilter setelah hasil sehingga pencarian terlalu luas dapat melewatkan folder; gunakan nama lebih spesifik. Tanggal yang disebut dalam query saat ini kata nama, bukan filter metadata. Tidak ada fuzzy search, OCR, download Telegram, atau akses grup pada tahap ini. Pola bahasa lokal tidak mencakup seluruh variasi bahasa. Fitur ini tidak menyentuh konfigurasi Intelligence atau DB bisnis. Untuk mematikan ubah enabled menjadi false.
+
+CI memakai respons WebDAV sintetis dan ACL Telegram; server nyata perlu diuji dengan akun dan folder yang disetujui. Tidak ada kredensial atau file perusahaan di repository.

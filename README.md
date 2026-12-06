@@ -117,3 +117,7 @@ Lihat [definisi indikator dan prosedur upgrade](docs/BUSINESS_OVERVIEW_R101.md).
 R10 lulus regresi Python 3.12/3.14 dan fresh Core CI pada Ubuntu 24.04. Deployment R1–R9.2 lulus staging VPS; targeted Gemini R9.2 lulus 5/5, bukan skor seluruh benchmark. Full ONNX/WebDAV, seluruh UI Telegram/browser, sinkronisasi WAL tertutup dan benchmark lengkap pada model terakhir belum tervalidasi. Dokumen arsip tidak menghapus histori asli Agent secara permanen. Pembayaran split dan jadwal pengingat arbitrer belum tersedia.
 
 [GitHub Actions](https://github.com/multitek-indo/tosbot-agent/actions) · [Rilis dan tag](https://github.com/multitek-indo/tosbot-agent/releases) · [Issues](https://github.com/multitek-indo/tosbot-agent/issues)
+
+## Nextcloud File Search (R11)
+
+Pencarian metadata langsung melalui WebDAV SEARCH, terpisah dari Knowledge Base. Opsional, nonaktif tanpa konfigurasi, chat pribadi owner saja. [Panduan konfigurasi dan penggunaan](docs/NEXTCLOUD_FILE_SEARCH_R11.md).
