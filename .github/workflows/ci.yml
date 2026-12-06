@@ -25,4 +25,49 @@ jobs:
       - run: PYTHONPATH=src python -m pytest -q tests/test_business_bridge.py tests/test_finance_reports.py tests/test_production_master.py tests/test_finance_confirmation.py tests/test_receivables.py tests/test_daily_briefing.py tests/test_verify_production.py tests/test_reminder_manager.py tests/test_invoice_payment.py tests/test_benchmark_nlu.py tests/test_ai_r9.py tests/test_action_evidence_r9.py
       - run: python -m pytest -q dashboard/tests
       - run: node --check dashboard/app/static/app.js
-      - run: bash -n scripts/install_production.sh && bash -n scripts/enable_knowledge.sh
+      - run: bash -n install.sh && bash -n dashboard/install.sh && bash -n dashboard/scripts/connect_telegram.sh && bash -n scripts/install_production.sh && bash -n scripts/enable_knowledge.sh
+  fresh-core:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fresh core installation on systemd VM
+        run: sudo bash scripts/install_production.sh --core-only
+      - name: Configure local bridge without Telegram
+        run: sudo bash /opt/tosbot-dashboard/scripts/connect_telegram.sh --configure-only
+      - name: Verify fresh core runtime
+        run: sudo env GITHUB_ACTIONS=true python3 scripts/verify_fresh_core.py
+      - name: Runtime diagnostics on failed synthetic VM
+        if: failure()
+        run: |
+          sudo systemctl status tosbot-dashboard tosbot-dashboard-sync.service --no-pager || true
+          sudo journalctl -u tosbot-dashboard -u tosbot-dashboard-sync.service -n 80 --no-pager || true
+      - name: Existing install must be rejected
+        run: |
+          if sudo bash scripts/install_production.sh --core-only; then
+            echo 'Fresh-only guard failed'
+            exit 1
+          fi
+
+  publish-r10-rc1:
+    # One explicitly authorized release merge only; never on PRs or later ordinary pushes.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'multitek-indo/tosbot-agent' && startsWith(github.event.head_commit.message, 'Merge R10 release candidate v1.14.0-rc.1')
+    needs: [test, fresh-core]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Publish verified release candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(cat VERSION)" = '1.14.0-rc.1'
+          test "$(cat dashboard/VERSION)" = '0.4.0-rc.1'
+          tag='v1.14.0-rc.1'
+          # Never overwrite or move an existing tag/release.
+          test -z "$(git ls-remote --tags origin "refs/tags/$tag")"
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false --title 'TosBot v1.14.0-rc.1 | R1–R10' --notes-file docs/RELEASE_NOTES_V1_14_RC1.md

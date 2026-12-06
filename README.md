@@ -1,20 +1,26 @@
-# TosBot AI Agent + MULTITEK Operations Dashboard
+# TosBot AI Agent + Operations Dashboard
 
-**Source `main` terbaru:** Production Master — AI Brain, Intelligence, OCR, Semantic, Dashboard dan Finance.  
-**Rilis bertag sebelumnya:** TosBot AI Agent **v1.13.1** · Dashboard Web **v0.3.0**
+**Release candidate:** TosBot Agent **v1.14.0-rc.1** · Dashboard **v0.4.0-rc.1**  
+**Previous published release:** v1.13.1  
+**Platform:** Ubuntu VPS, systemd, Telegram, Python, SQLite
 
-**Repository:** [multitek-indo/tosbot-agent](https://github.com/multitek-indo/tosbot-agent)  
-**Platform:** Ubuntu VPS · Telegram · Python · SQLite
+TosBot supports business operations, finance, invoice payments and receivables, reversible document cleanup, recurring reminders, daily briefing, local knowledge and server tools. Groq remains primary with Gemini fallback, rate-limit cooldown and action-evidence validation. R1–R9.2 production hotfixes are integrated into canonical source; it is not a byte-for-byte copy of a customized VPS.
 
-TosBot adalah asisten operasional berbasis Telegram untuk mengelola VPS dan pekerjaan bisnis. Dashboard web menyediakan tampilan untuk pelanggan, pekerjaan servis, foto barang/mesin, dokumen, keuangan, dan monitoring VPS. **Data pelanggan, tiket servis, dan foto yang dijawab TosBot diambil dari Dashboard melalui API lokal dengan akses baca saja**, sehingga bot tidak perlu menebak informasi tersebut.
+## Fresh VPS installation (R10 candidate)
 
-> **Status:** `main` adalah master source komponen aktif produksi. PR #2 digabungkan pada commit `1268dd35d5551cb580c68e27a80c602942c0a171` setelah CI Python 3.12 dan 3.14 lulus (run 47549101834). Finance Reporting, Brain RC5D, Intelligence RC5C, DraftBank, OCR RC3, Semantic RC4/RC5B dan dependensi aktif tersedia. Versi internal dan tag release lama belum berubah. Source tidak memuat database, model weights atau kredensial produksi.
->
-> **Penting untuk VPS yang sudah dimodifikasi:** jangan menjalankan installer penuh sebelum backup dan audit kompatibilitas; installer agent mengganti direktori source. Source master bukan salinan byte-for-byte VPS karena perbaikan keamanan dan memori dari baseline GitHub dipertahankan. Social workers dan pilot nonaktif tidak termasuk.
+Read [R10 installation and acceptance guide](docs/R10_RELEASE_CANDIDATE.md) first. On a new Ubuntu 24.04 systemd VPS:
 
-## Instalasi runtime produksi lengkap
+```bash
+sudo bash scripts/install_production.sh --core-only
+```
 
-Ikuti [panduan Production Master](docs/PRODUCTION_MASTER.md) dan gunakan `sudo bash scripts/install_production.sh /path/to/multilingual-e5-small` pada VPS baru dengan model asli yang lolos checksum. Installer terpadu masih kandidat: pengujian instalasi bersih dan inferensi ONNX nyata belum dicatat. Panduan agent/dashboard di bawah merupakan instalasi dasar tanpa aktivasi indeks knowledge. Integrasi finance memerlukan kedua aplikasi dan `connect_telegram.sh`.
+For full knowledge/OCR/semantic features, use the verified private model directory instead of `--core-only`:
+
+```bash
+sudo bash scripts/install_production.sh /path/to/verified/multilingual-e5-small
+```
+
+Full details: [Production Master](docs/PRODUCTION_MASTER.md). **Do not run the installer on an existing TosBot VPS.** The unified installer refuses existing paths; the legacy standalone installers below are not safe source migrations for customized servers. Secrets, company assets, database and model weights are provisioned separately. No release tag is created by the installer. Fresh core CI does not test live Telegram, model inference or private WebDAV.
 
 ## Panduan teknisi (Bahasa Indonesia)
 

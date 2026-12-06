@@ -89,7 +89,8 @@ def test_page_and_headers(tmp_path,monkeypatch):
     assert 'script-src' in r.headers['Content-Security-Policy']
     assert c.get('/healthz').json()['status']=='ok'
     h=login(c)
-    assert 'MULTITEK' in c.get('/').text
+    assert 'TOSBOT' in c.get('/').text
+    assert c.get('/healthz').json()['version']==(ROOT/'VERSION').read_text().strip()
 
 
 def test_sync_sanitized(tmp_path,monkeypatch):

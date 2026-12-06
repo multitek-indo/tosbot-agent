@@ -18,7 +18,11 @@ def test_sidebar_markup_styles_and_assets():
     assert 'function initSidebar()' in js
     assert '.sidebar:hover' in css
     assert '@media (max-width:760px)' in css
-    assert '0.3.0' in page and '0.3.0' in (ROOT/'VERSION').read_text()
+    version=(ROOT/'VERSION').read_text().strip()
+    assert 'DASHBOARD v'+version in page
+    for asset in ('style.css','app.js','settings.js'):
+        assert '/static/'+asset+'?v='+version in page
+    assert version in (ROOT/'app/__init__.py').read_text()
 
 
 def test_settings_render_js_array_contract(tmp_path):

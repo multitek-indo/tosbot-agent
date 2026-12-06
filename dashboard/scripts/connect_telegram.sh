@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 if [[ "$EUID" -ne 0 ]]; then echo 'Gunakan: sudo bash scripts/connect_telegram.sh'; exit 1; fi
+[[ $# -le 1 ]] && [[ $# -eq 0 || "$1" == --configure-only ]] || { echo 'Usage: connect_telegram.sh [--configure-only]'; exit 1; }
 DASH_ENV=/etc/tosbot-dashboard/dashboard.env
 BOT_ENV=/etc/tosbot-ai/tosbot.env
 if [[ ! -f "$DASH_ENV" || ! -f "$BOT_ENV" ]]; then
@@ -45,6 +46,11 @@ update(bot,'TOSBOT_DASHBOARD_URL','http://127.0.0.1:8765')
 print('Kunci integrasi dibuat/disinkronkan di kedua layanan (nilai tidak ditampilkan).')
 PY
 systemctl restart tosbot-dashboard
+if [[ "${1:-}" == --configure-only ]]; then
+  systemctl is-active --quiet tosbot-dashboard
+  echo 'Bridge configured. Telegram service not started/restarted.'
+  exit 0
+fi
 systemctl restart tosbot-ai
 systemctl is-active --quiet tosbot-dashboard
 systemctl is-active --quiet tosbot-ai

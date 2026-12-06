@@ -160,7 +160,7 @@ class DocumentCreate(BaseModel):
 
 @app.get('/healthz')
 def health():
-    return {'status':'ok','app':'tosbot-dashboard','version':'0.3.0'}
+    return {'status':'ok','app':'tosbot-dashboard','version':'0.4.0-rc.1'}
 
 
 @app.get('/', response_class=HTMLResponse)
@@ -197,7 +197,7 @@ def logout(request:Request, response:Response, session=Depends(csrf)):
 
 @app.get('/api/me')
 def me(session=Depends(require_session)):
-    return {'username':session['name'],'csrf':session['csrf'],'app_version':'0.3.0'}
+    return {'username':session['name'],'csrf':session['csrf'],'app_version':'0.4.0-rc.1'}
 
 
 def data_rows(query, args=()):
@@ -473,11 +473,11 @@ def restore_document(source:str,docid:int,data:da.RestoreRequest,session=Depends
 
 def company_config():
     def env(k,d=''):return os.environ.get(k,d)
-    return SimpleNamespace(name=st.get_setting('company_name',env('COMPANY_NAME','PT IMA MULTITEK INDONESIA')),
+    return SimpleNamespace(name=st.get_setting('company_name',env('COMPANY_NAME','Perusahaan Anda')),
         address=env('COMPANY_ADDRESS',''),phone=env('COMPANY_PHONE',''),email=env('COMPANY_EMAIL',''),
         bank=env('COMPANY_BANK',''),account=env('COMPANY_ACCOUNT',''),
         account_name=env('COMPANY_ACCOUNT_NAME',''),signer=env('COMPANY_SIGNER',''),
-        city=env('COMPANY_CITY','Salatiga'),
+        city=env('COMPANY_CITY',''),
         logo_path=Path(env('COMPANY_LOGO_PATH','/opt/tosbot-ai/assets/logo.png')),
         offer_signature_path=Path(env('COMPANY_SIGNATURE_PATH','/opt/tosbot-ai/assets/offer-signature.png')))
 
@@ -710,7 +710,7 @@ class UserReset(BaseModel):
 
 def branding():
     filename=st.DATA_DIR/'branding'/'dashboard-logo.png'
-    return {'company_name':st.get_setting('company_name',os.getenv('COMPANY_NAME','PT IMA MULTITEK INDONESIA')),
+    return {'company_name':st.get_setting('company_name',os.getenv('COMPANY_NAME','Perusahaan Anda')),
             'has_logo':filename.is_file(), 'logo_url':'/api/branding/logo' if filename.is_file() else None}
 
 @app.get('/api/branding')

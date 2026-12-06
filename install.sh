@@ -40,9 +40,15 @@ install -o root -g root -m 0755 "$SRC/scripts/doctor.py" /opt/tosbot-ai/scripts/
 install -o root -g root -m 0755 "$SRC/scripts/check_langgraph.py" /opt/tosbot-ai/scripts/check_langgraph.py
 install -o root -g root -m 0755 "$SRC/scripts/audit-vps.sh" /opt/tosbot-ai/scripts/audit-vps.sh
 chown -R root:root /opt/tosbot-ai/src /opt/tosbot-ai/assets
-python3 -m venv /opt/tosbot-ai/venv
-/opt/tosbot-ai/venv/bin/python -m pip install --no-cache-dir --upgrade pip
-/opt/tosbot-ai/venv/bin/python -m pip install --no-cache-dir -r "$SRC/requirements.txt"
+# Root-owned runtime libraries must be readable by the service account.
+# Keep the surrounding restrictive umask for config/state.
+(
+  umask 022
+  python3 -m venv /opt/tosbot-ai/venv
+  /opt/tosbot-ai/venv/bin/python -m pip install --no-cache-dir --upgrade pip
+  /opt/tosbot-ai/venv/bin/python -m pip install --no-cache-dir -r "$SRC/requirements.txt"
+)
+runuser -u tosbot-ai -- /opt/tosbot-ai/venv/bin/python -c 'import httpx; from PIL import Image; from reportlab.pdfgen import canvas'
 if [[ ! -e /etc/tosbot-ai/tosbot.env ]]; then
   cp "$SRC/.env.example" /etc/tosbot-ai/tosbot.env
   echo 'Edit /etc/tosbot-ai/tosbot.env dan isi 4 setting penting.'
