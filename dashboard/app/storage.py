@@ -132,6 +132,18 @@ def initialize():
         CREATE TABLE IF NOT EXISTS offer_conversions (
           offer_id INTEGER PRIMARY KEY, invoice_id INTEGER NOT NULL UNIQUE
         );
+        CREATE TABLE IF NOT EXISTS document_archive (
+          source TEXT NOT NULL, doc_id INTEGER NOT NULL, number TEXT NOT NULL,
+          kind TEXT NOT NULL, document_created_at INTEGER NOT NULL,
+          customer TEXT NOT NULL, total INTEGER NOT NULL,
+          reason TEXT NOT NULL, actor TEXT NOT NULL, archived_at INTEGER NOT NULL,
+          PRIMARY KEY(source,doc_id,number,kind,document_created_at)
+        );
+        CREATE TABLE IF NOT EXISTS document_archive_events (
+          id INTEGER PRIMARY KEY AUTOINCREMENT, source TEXT NOT NULL, doc_id INTEGER NOT NULL,
+          number TEXT NOT NULL, action TEXT NOT NULL, reason TEXT NOT NULL,
+          actor TEXT NOT NULL, created_at INTEGER NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS events (
           id INTEGER PRIMARY KEY AUTOINCREMENT, actor TEXT NOT NULL,
           action TEXT NOT NULL, object_id TEXT NOT NULL DEFAULT '',

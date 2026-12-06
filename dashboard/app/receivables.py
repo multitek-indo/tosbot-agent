@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 from fastapi import HTTPException
 from pydantic import BaseModel, Field
 from . import storage as st
+from . import document_archive as da
 
 TZ=ZoneInfo('Asia/Jakarta')
 
@@ -46,13 +47,15 @@ def document(con,source,doc_id):
     imp=None
     try:
         if source=='dashboard':
-            row=con.execute("SELECT id,number,customer,total FROM web_documents WHERE id=? AND kind='invoice'",(doc_id,)).fetchone()
+            row=con.execute("SELECT id,number,kind,customer,total,created_at FROM web_documents WHERE id=? AND kind='invoice'",(doc_id,)).fetchone()
         else:
             imp=st.imported()
             if imp is None:raise HTTPException(503,'Snapshot invoice Telegram belum tersedia.')
-            row=imp.execute("SELECT id,number,customer,total FROM documents WHERE id=? AND kind='invoice'",(doc_id,)).fetchone()
+            row=imp.execute("SELECT id,number,kind,customer,total,created_at FROM documents WHERE id=? AND kind='invoice'",(doc_id,)).fetchone()
         if not row:raise HTTPException(404,'Invoice tidak ditemukan.')
-        return dict(row)
+        result={**dict(row),'source':source}
+        da.assert_active(con,result)
+        return result
     except sqlite3.Error:
         raise HTTPException(503,'Data invoice tidak dapat dibaca.')
     finally:
@@ -196,6 +199,7 @@ def report(documents,snapshot,q='',status='all',limit=100,offset=0):
         accounts={(r['source'],r['number']):dict(r) for r in con.execute('SELECT * FROM invoice_accounts')}
         totals={r['account_id']:r['paid'] for r in con.execute('SELECT account_id,SUM(amount) paid FROM invoice_payments WHERE voided_at IS NULL GROUP BY account_id')}
         bad=payment_issues(con)
+        archived_accounts={(r['source'],r['number'],r['doc_id']) for r in con.execute("SELECT source,number,doc_id FROM document_archive WHERE kind='invoice'")}
     duplicates=Counter((d['source'],d['number']) for d in documents if d['kind']=='invoice')
     rows=[];seen=set();unknown=0;review=0
     for doc in documents:
@@ -221,7 +225,7 @@ def report(documents,snapshot,q='',status='all',limit=100,offset=0):
         if status=='all' or (status=='overdue' and row['overdue']) or (status=='outstanding' and row['remaining'] is not None and row['remaining']>0) or row['status']==status:rows.append(row)
     tracked=[r for r in rows if r['remaining'] is not None]
     return {'count':len(rows),'tracked_count':len(tracked),'untracked_count':sum(r['status']=='untracked' for r in rows),
-            'review_count':review,'unknown_matching_query':unknown,'missing_tracked_count':len(set(accounts)-seen),
+            'review_count':review,'unknown_matching_query':unknown,'missing_tracked_count':sum((k[0],k[1],accounts[k]['doc_id']) not in archived_accounts for k in set(accounts)-seen),
             'outstanding':sum(r['remaining'] for r in tracked),'paid':sum(r['paid'] for r in tracked),
             'overdue':sum(r['remaining'] for r in tracked if r['overdue']),
             'due_today':sum(r['remaining'] for r in tracked if r['due_date']==today),
