@@ -80,6 +80,34 @@
       [
         "try{await api(`/jobs/${Number(el.dataset.status)}/status`,'PATCH',{status:el.value});message('Status berhasil diperbarui')}catch(ex){message(ex.message,true);navigate('jobs')}",
         "if(el.disabled)return;el.disabled=true;try{await api(`/jobs/${Number(el.dataset.status)}/status`,'PATCH',{status:el.value});message('Status berhasil diperbarui');if(S.view==='jobs')await navigate('jobs')}catch(ex){message(ex.message,true);if(S.view==='jobs')await navigate('jobs')}finally{el.disabled=false}"
+      ],
+      [
+        " root.addEventListener('input',e=>{if(e.target===control('q'))read()});\n root.addEventListener('change',e=>{if(e.target.matches('[data-list-field]')&&e.target!==control('q'))read()});",
+        " root.oninput=e=>{if(e.target===control('q'))read()};\n root.onchange=e=>{if(e.target.matches('[data-list-field]')&&e.target!==control('q'))read()};"
+      ],
+      [
+        " const read=()=>{state.page=0;for(const el of root.querySelectorAll('[data-list-field]'))state[el.dataset.listField]=el.dataset.listField==='size'?Number(el.value):el.value;update()};",
+        " const read=()=>{state.page=0;for(const el of root.querySelectorAll('[data-list-field]'))state[el.dataset.listField]=el.dataset.listField==='size'?Number(el.value):el.value;const invalid=state.from&&state.to&&state.from>state.to;const end=control('to');if(end){end.setCustomValidity(invalid?'Tanggal akhir harus sama atau setelah tanggal awal.':'');if(invalid)end.reportValidity()}update()};"
+      ],
+      [
+        "let documentTab='receivables';",
+        "let documentTab='receivables',documentRequest=0;"
+      ],
+      [
+        "async function showDocuments(){\n const [docs,profile,ar,trash]",
+        "async function showDocuments(){\n const seq=++documentRequest;\n const [docs,profile,ar,trash]"
+      ],
+      [
+        " if(S.view!=='documents')return;",
+        " if(S.view!=='documents'||seq!==documentRequest)return;"
+      ],
+      [
+        "const d=Number(r[stamp])>0?jakartaDate(r[stamp]):'';",
+        "const d=(s.from||s.to)&&Number(r[stamp])>0?jakartaDate(r[stamp]):'';"
+      ],
+      [
+        "const labelOptions=(rows,key)=>[...new Map(rows.filter(r=>fold(r[key])).map(r=>[fold(r[key]),String(r[key]).trim()])).entries()].sort((a,b)=>compareText(a[1],b[1]));",
+        "const labelOptions=(rows,key)=>[...new Map(rows.filter(r=>fold(r[key])).map(r=>[fold(r[key]),String(r[key]).trim()])).entries()].sort((a,b)=>compareText(a[1],b[1]));"
       ]
     ],
     "dashboard/app/main.py": [

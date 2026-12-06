@@ -88,9 +88,9 @@ function mountList(key,rows,spec,render,bind){
   root.querySelectorAll('[data-list-quick]').forEach(b=>{const selected=b.dataset.listQuick===state[spec.quickKey];b.classList.toggle('selected',selected);b.setAttribute('aria-pressed',String(selected))});
   if(bind)bind(root);
  };
- const read=()=>{state.page=0;for(const el of root.querySelectorAll('[data-list-field]'))state[el.dataset.listField]=el.dataset.listField==='size'?Number(el.value):el.value;update()};
- root.addEventListener('input',e=>{if(e.target===control('q'))read()});
- root.addEventListener('change',e=>{if(e.target.matches('[data-list-field]')&&e.target!==control('q'))read()});
+ const read=()=>{state.page=0;for(const el of root.querySelectorAll('[data-list-field]'))state[el.dataset.listField]=el.dataset.listField==='size'?Number(el.value):el.value;const invalid=state.from&&state.to&&state.from>state.to;const end=control('to');if(end){end.setCustomValidity(invalid?'Tanggal akhir harus sama atau setelah tanggal awal.':'');if(invalid)end.reportValidity()}update()};
+ root.oninput=e=>{if(e.target===control('q'))read()};
+ root.onchange=e=>{if(e.target.matches('[data-list-field]')&&e.target!==control('q'))read()};
  root.querySelector('[data-list-reset]').onclick=()=>{delete listState[key];mountList(key,rows,spec,render,bind)};
  root.querySelector('[data-list-prev]').onclick=()=>{state.page--;update()};
  root.querySelector('[data-list-next]').onclick=()=>{state.page++;update()};
@@ -116,7 +116,7 @@ function documentSpec(trash=false){const stamp=trash?'archived_at':'created_at';
  placeholder:'Nomor dokumen, nama pelanggan...',defaultSort:'new',defaults:{kind:'all',source:'all',from:'',to:''},
  search:r=>[r.number,r.customer,r.reason].join(' '),
  fields:[{key:'kind',label:'Jenis',options:[['all','Semua jenis'],['invoice','Invoice'],['offer','Penawaran']]},{key:'source',label:'Sumber',options:[['all','Semua sumber'],['dashboard','Dashboard'],['telegram','Telegram']]},{key:'from',label:trash?'Dihapus dari':'Terbit dari'},{key:'to',label:trash?'Dihapus sampai':'Terbit sampai'}],
- match:(r,s)=>{const d=Number(r[stamp])>0?jakartaDate(r[stamp]):'';return (s.kind==='all'||r.kind===s.kind)&&(s.source==='all'||r.source===s.source)&&(!s.from||(d&&d>=s.from))&&(!s.to||(d&&d<=s.to))},
+ match:(r,s)=>{const d=(s.from||s.to)&&Number(r[stamp])>0?jakartaDate(r[stamp]):'';return (s.kind==='all'||r.kind===s.kind)&&(s.source==='all'||r.source===s.source)&&(!s.from||(d&&d>=s.from))&&(!s.to||(d&&d<=s.to))},
  sorts:{new:['Terbaru',(a,b)=>compareNumber(b[stamp],a[stamp])],old:['Terlama',(a,b)=>compareNumber(a[stamp],b[stamp])],customer:['Pelanggan A–Z',(a,b)=>compareText(a.customer,b.customer)],number:['Nomor dokumen',(a,b)=>compareText(a.number,b.number)],value:['Nilai terbesar',(a,b)=>compareNumber(b.total,a.total)]}
 }}
 const reminderLabels={pending:'Menunggu jadwal',sent:'Sudah dikirim',cancelled:'Dibatalkan',uncertain:'Pengiriman belum terkonfirmasi'};
@@ -141,13 +141,14 @@ async function showJobs(){
 }
 
 const receivableState={q:'',status:'all',offset:0,limit:50,rows:[]};
-let documentTab='receivables';
+let documentTab='receivables',documentRequest=0;
 const arLabels={untracked:'Belum diverifikasi',unpaid:'Belum lunas',partial:'Sebagian dibayar',paid:'Lunas',review:'Perlu diperiksa'};
 const requestKey=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
 const docKey=d=>d.source+':'+d.id;
 async function showDocuments(){
+ const seq=++documentRequest;
  const [docs,profile,ar,trash]=await Promise.all([api('/documents'),api('/document-settings'),api('/receivables?'+new URLSearchParams({q:receivableState.q,status:receivableState.status,limit:receivableState.limit,offset:receivableState.offset})),api('/documents/trash')]);
- if(S.view!=='documents')return;
+ if(S.view!=='documents'||seq!==documentRequest)return;
  if(ar.offset>=ar.count&&ar.offset>0){receivableState.offset=0;return showDocuments()}
  S.documents=docs;receivableState.rows=ar.rows;
  const warning=profile.missing.length?' <div class="source-note">Profil PDF belum lengkap: '+profile.missing.map(esc).join(', ')+'</div>':'';
