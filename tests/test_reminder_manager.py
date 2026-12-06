@@ -108,7 +108,7 @@ def test_reminder_with_invoice_context_never_edits_draft(tmp_path,monkeypatch):
     due=(datetime.now(s.tz)+timedelta(days=1)).isoformat()
     try:
         e.ai.understand=Mock(return_value={'action':'reminder_add','data':{'title':'buat invoice PT Example','due':due,'repeat':'daily'}})
-        reply,_=e.handle('Ingatkan setiap hari untuk buat invoice PT Example')
+        reply,_=e.handle('Ingatkan setiap hari jam 9 untuk buat invoice PT Example')
         assert isinstance(reply,rm.ReminderMessage)
         assert db.get_draft(s.owner_id)==draft
         assert e.ai.understand.call_args.args[2] is None
@@ -117,4 +117,30 @@ def test_reminder_with_invoice_context_never_edits_draft(tmp_path,monkeypatch):
         assert 'Tidak ada dokumen' in reply
         assert db.get_draft(s.owner_id)==draft
         assert db.db.execute('SELECT COUNT(*) FROM reminders').fetchone()[0]==1
+    finally:db.db.close()
+
+
+def test_missing_time_and_unrequested_reminder_do_not_write(tmp_path,monkeypatch):
+    from tosbot_ai.config import Settings
+    from tosbot_ai.engine import Engine
+    monkeypatch.setenv('TELEGRAM_OWNER_ID','55')
+    monkeypatch.setenv('TOSBOT_DB_PATH',str(tmp_path/'engine.sqlite'))
+    monkeypatch.setenv('TOSBOT_OUTPUT_DIR',str(tmp_path/'docs'))
+    s=Settings.load();db=Store(s.db_path);e=Engine(s,db)
+    if e.flow:e.flow.close()
+    e.flow=None
+    draft={'type':'invoice','customer':'Existing','items':[]}
+    db.save_draft(s.owner_id,draft)
+    due=(datetime.now(s.tz)+timedelta(days=1)).isoformat()
+    try:
+        e.ai.understand=Mock(return_value={'action':'reminder_add','data':{'title':'buat invoice PT Example','due':due,'repeat':'once'}})
+        reply,_=e.handle('Ingatkan besok untuk bikin invoice PT Example')
+        assert 'Jam berapa' in reply
+        assert db.get_draft(s.owner_id)==draft
+        assert db.db.execute('SELECT COUNT(*) FROM reminders').fetchone()[0]==0
+        reply,_=e.handle('Rencana bayar invoice PT Example besok 1 juta, belum dibayar')
+        assert 'hanya rencana' in reply
+        assert db.db.execute('SELECT COUNT(*) FROM reminders').fetchone()[0]==0
+        assert db.db.execute('SELECT COUNT(*) FROM finance').fetchone()[0]==0
+        assert db.get_draft(s.owner_id)==draft
     finally:db.db.close()

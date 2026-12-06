@@ -1,0 +1,30 @@
+{
+  "ai.py": [
+    [
+      "class AI:\n",
+      "# Narrow evidence checks for model-proposed writes. These do not infer\n# intents, dates, amounts or times; they reject unsupported actions.\n_REMINDER_SIGNAL=re.compile(r'(?i)\\b(?:ingatkan|ingetin|ingetkan|pengingat|reminder|elingke|elingno|elingna|elingaken)\\b')\n_REMINDER_NEGATION=re.compile(r'(?i)\\b(?:jangan|tidak\\s+perlu|tidak\\s+usah|nggak\\s+usah|gak\\s+usah|ora\\s+usah|ojo|mboten\\s+perlu)\\s+(?:tolong\\s+)?(?:ingatkan|ingetin|ingetkan|buat(?:kan)?\\s+(?:pengingat|reminder)|elingke|elingno|elingna|elingaken)\\b')\n_WORD_NUMBER=r'(?:nol|satu|dua|tiga|empat|lima|enam|tujuh|delapan|sembilan|sepuluh|sebelas|dua\\s+belas|setengah|separo|setunggal|kalih|telu|papat|enem|pitu|wolu|songo|sanga)'\n_TIME_EVIDENCE=re.compile(\n    r'(?i)\\b(?:jam|pukul|pkl|tabuh)\\s*\\.?\\s*(?:[0-2]?\\d\\b|'+_WORD_NUMBER+r'\\b)'\n    r'|\\b(?:[01]?\\d|2[0-3])[:.][0-5]\\d\\s*(?:wib|wita|wit|am|pm|pagi|siang|sore|malam)\\b'\n    r'|\\b(?:[01]?\\d|2[0-3]):[0-5]\\d\\b'\n    r'|\\b(?:\\d+|'+_WORD_NUMBER+r')\\s*(?:menit|jam|minute|hour)s?\\s+(?:lagi|dari\\s+sekarang|kemudian)\\b'\n    r'|\\b(?:dalam|setelah)\\s+(?:\\d+|'+_WORD_NUMBER+r')\\s*(?:menit|jam)\\b'\n)\n_FUTURE_STATEMENT=re.compile(r'(?i)^\\s*(?:(?:saya|aku|kami|kita)\\s+)?(?:rencana(?:nya)?|berencana|niat(?:nya)?)\\b')\n_INVOICE_PAYMENT=re.compile(r'(?i)\\b(?:invoice|faktur|tagihan|piutang)\\b')\n_EXPLICIT_ASK=re.compile(r'(?i)\\b(?:tolong|mohon|catat(?:kan)?|rekam|simpan|ingatkan|ingetin|pengingat|reminder|cek|tampilkan|berapa|bagaimana|apakah|kapan|lihat|laporkan|buat(?:kan)?)\\b')\n\ndef _clarify(question):\n    return {'action':'clarify','data':{},'confidence':1.0,'ambiguity':question,\n            'reply_hint':'Informasi belum lengkap; tidak ada perubahan data.'}\n\ndef validate_action(text,parsed):\n    \"\"\"Conservative post-NLU gate. Current user message is the evidence.\n    History alone must not authorize a new reminder or supply a guessed time.\n    \"\"\"\n    action=parsed.get('action')\n    if (_FUTURE_STATEMENT.search(text) and _INVOICE_PAYMENT.search(text)\n            and not _EXPLICIT_ASK.search(text) and '?' not in text\n            and action not in ('chat','clarify')):\n        return _clarify('Apakah ini hanya rencana, atau Anda ingin membuat pengingat atau mencatat pembayaran yang sudah diterima?')\n    if action!='reminder_add':return parsed\n    if not _REMINDER_SIGNAL.search(text) or _REMINDER_NEGATION.search(text):\n        return _clarify('Apakah Anda memang ingin membuat pengingat baru? Tidak ada pengingat yang disimpan.')\n    if not _TIME_EVIDENCE.search(text):\n        return _clarify('Jam berapa pengingatnya? Ulangi permintaan pengingat beserta jam atau durasi yang diinginkan.')\n    return parsed\n\n\nclass AI:\n"
+    ],
+    [
+      "        ambiguity=parsed.get('ambiguity')",
+      "        parsed=validate_action(text,parsed)\n        ambiguity=parsed.get('ambiguity')"
+    ],
+    [
+      "        return parsed\n\n    def converse(",
+      "        return validate_action(text,parsed)\n\n    def converse("
+    ]
+  ],
+  "engine.py": [
+    [
+      "from .ai import AI",
+      "from .ai import AI, validate_action"
+    ],
+    [
+      "            action=plan.get('action');data=plan.get('data') or {}",
+      "            plan=validate_action(text,plan)\n            action=plan.get('action');data=plan.get('data') or {}"
+    ],
+    [
+      "        action=parsed.get('action');d=parsed.get('data',{})\n        self.db.audit",
+      "        parsed=validate_action(text,parsed)\n        action=parsed.get('action');d=parsed.get('data',{})\n        self.db.audit"
+    ]
+  ]
+}
