@@ -1,0 +1,10 @@
+[
+  [
+    "    from . import nextcloud_search\n    if nextcloud_search.route(update,tg,s):\n        return\n    if chat.get('type') in {'group','supergroup'}:\n        _process_group(update,tg,s,group_assistant,bot_username,db,trusted_routers,bot_user_id,business_bridge)\n        return",
+    "    if chat.get('type') in {'group','supergroup'}:\n        _process_group(update,tg,s,group_assistant,bot_username,db,trusted_routers,bot_user_id,business_bridge)\n        return\n    from . import nextcloud_search\n    if nextcloud_search.route(update,tg,s):\n        return"
+  ],
+  [
+    "    reply_only = not addressed\n    try:\n        # Read-only dashboard questions",
+    "    reply_only = not addressed\n    try:\n        # Only after the common group ACL and mention/reply checks.\n        from . import nextcloud_search\n        if nextcloud_search.route_group(update,tg,s,clean):\n            return\n        # Read-only dashboard questions"
+  ]
+]

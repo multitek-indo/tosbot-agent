@@ -247,6 +247,10 @@ def _process_group(update:dict,tg:Telegram,s:Settings,group_assistant:GroupAssis
         clean=text.strip()
     reply_only = not addressed
     try:
+        # Only after the common group ACL and mention/reply checks.
+        from . import nextcloud_search
+        if nextcloud_search.route_group(update,tg,s,clean):
+            return
         # Read-only dashboard questions and photos, only for explicitly trusted groups.
         if (business_bridge is not None and s.trusted_group_admin and
                 chat_id in s.allowed_group_ids):
@@ -308,11 +312,11 @@ def process_update(update:dict,tg:Telegram,engine:Engine,s:Settings,terminal:Ter
     chat_id=chat.get('id')
     user_id=user.get('id')
     text=str(msg.get('text') or '').strip()
-    from . import nextcloud_search
-    if nextcloud_search.route(update,tg,s):
-        return
     if chat.get('type') in {'group','supergroup'}:
         _process_group(update,tg,s,group_assistant,bot_username,db,trusted_routers,bot_user_id,business_bridge)
+        return
+    from . import nextcloud_search
+    if nextcloud_search.route(update,tg,s):
         return
     # Help owner identify the account without exposing any bot credentials.
     if text=='/myid' and chat.get('type')=='private' and user_id:

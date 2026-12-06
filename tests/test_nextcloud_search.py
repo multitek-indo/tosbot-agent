@@ -55,7 +55,7 @@ def test_natural_routing_no_ai_or_database(monkeypatch):
         assert n.classify(q) is None
     monkeypatch.setattr(n,'load',lambda:C)
     search=Mock(return_value=n.parse(C,XML,['invoice'],'file'));monkeypatch.setattr(n,'search',search)
-    s=SimpleNamespace(owner_id=55)
+    s=SimpleNamespace(owner_id=55,groups_enabled=False)
     tg=Mock();engine=Mock()
     def update(chat,user,kind):
         return {'message':{'text':'Cari file invoice','chat':{'id':chat,'type':kind},'from':{'id':user}}}
@@ -65,3 +65,45 @@ def test_natural_routing_no_ai_or_database(monkeypatch):
     process_update(update(55,55,'private'),tg,engine,s)
     search.assert_called_once();engine.handle.assert_not_called()
     assert tg.say.call_args.kwargs['reply_markup']['inline_keyboard'][0][0]['url'].endswith('/123')
+
+
+def test_trusted_group_same_search_and_addressing(monkeypatch):
+    monkeypatch.setattr(n,'load',lambda:C)
+    search=Mock(return_value=n.parse(C,XML,['invoice'],'file'))
+    monkeypatch.setattr(n,'search',search)
+    s=SimpleNamespace(owner_id=55,groups_enabled=True,trusted_group_admin=True,allowed_group_ids=(-10099,))
+    tg=Mock();engine=Mock();assistant=Mock();bridge=Mock()
+    def send(text,chat=-10099,user=77,**extra):
+        msg={'text':text,'chat':{'id':chat,'type':'supergroup'},'from':{'id':user},
+             'message_id':9,'message_thread_id':12,**extra}
+        process_update({'message':msg},tg,engine,s,group_assistant=assistant,
+                       bot_username='fixturebot',bot_user_id=999,business_bridge=bridge)
+    send('Cari file invoice')
+    send('@fixturebot Cari file invoice',chat=-10088)
+    send('@fixturebot Cari file invoice',sender_chat={'id':-10099})
+    send('@fixturebot Cari file invoice',**{'from':{'id':77,'is_bot':True}})
+    search.assert_not_called();tg.say.assert_not_called()
+    send('@fixturebot Cari file invoice')
+    search.assert_called_once_with(C,'invoice','file')
+    assert tg.say.call_args.args[0]==-10099
+    assert tg.say.call_args.kwargs['message_thread_id']==12
+    assert tg.say.call_args.kwargs['reply_to_message_id']==9
+    assert tg.say.call_args.kwargs['reply_markup']['inline_keyboard'][0][0]['url'].endswith('/123')
+    send('/carifile@fixturebot invoice')
+    assert search.call_count==2
+    reply={'from':{'id':999,'is_bot':True},'chat':{'id':-10099},'message_thread_id':12}
+    send('Cari file invoice',reply_to_message=reply)
+    assert search.call_count==3
+    send('Cari file invoice',reply_to_message={**reply,'message_thread_id':99})
+    assert search.call_count==3
+    send('/carifile@otherbot invoice',reply_to_message=reply)
+    assert search.call_count==3
+    s.trusted_group_admin=False
+    send('@fixturebot Cari file invoice')
+    s.trusted_group_admin=True;s.allowed_group_ids=()
+    send('@fixturebot Cari file invoice')
+    s.groups_enabled=False;s.allowed_group_ids=(-10099,)
+    send('@fixturebot Cari file invoice')
+    assert search.call_count==3
+    assert tg.say.call_count==3
+    bridge.answer.assert_not_called();assistant.handle.assert_not_called();engine.handle.assert_not_called()
