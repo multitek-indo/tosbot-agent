@@ -51,6 +51,11 @@ def finance_sum(con,table,lower,upper,local=False):
     return (vals.get('income',0),vals.get('expense',0),count)
 
 
+def count_documents(con,table,source,archive):
+    rows=[r for r in con.execute('SELECT id,number,kind,created_at FROM '+table) if (source,*r) not in archive]
+    return len(rows),sum(r[2]=='invoice' for r in rows),sum(r[2]=='offer' for r in rows)
+
+
 def read_direct(root,day):
     first=day.replace(day=1);after=date(first.year+(first.month==12),first.month%12+1,1)
     epoch=lambda d:int(datetime(d.year,d.month,d.day,tzinfo=TZ).timestamp())
@@ -60,7 +65,8 @@ def read_direct(root,day):
         c.execute('BEGIN')
         own=finance_sum(c,'finances',lo,hi,True)
         daily=finance_sum(c,'finances',today,tm,True)
-        docs=c.execute("SELECT COUNT(*),COALESCE(SUM(kind='invoice'),0),COALESCE(SUM(kind='offer'),0) FROM web_documents").fetchone()
+        archive=set(c.execute('SELECT source,doc_id,number,kind,document_created_at FROM document_archive'))
+        docs=count_documents(c,'web_documents','dashboard',archive)
         jobs=c.execute("SELECT COUNT(*),COALESCE(SUM(status NOT IN ('selesai','dibatalkan')),0),COALESCE(SUM(status='selesai'),0) FROM jobs").fetchone()
         customers=c.execute('SELECT COUNT(*) FROM customers WHERE archived=0').fetchone()[0]
     snapshot=root/'import'/'tosbot_snapshot.sqlite3'
@@ -69,7 +75,7 @@ def read_direct(root,day):
         c.execute('BEGIN')
         imported=finance_sum(c,'finance',lo,hi)
         imported_daily=finance_sum(c,'finance',today,tm)
-        remote_docs=c.execute("SELECT COUNT(*),COALESCE(SUM(kind='invoice'),0),COALESCE(SUM(kind='offer'),0) FROM documents").fetchone()
+        remote_docs=count_documents(c,'documents','telegram',archive)
     combine=lambda a,b:tuple(x+y for x,y in zip(a,b))
     return {'month':combine(own,imported),'today':combine(daily,imported_daily),'docs':combine(docs,remote_docs),'jobs':jobs,'customers':customers}
 
@@ -111,7 +117,7 @@ def verify_backup(path):
             assert a==b and a,'restored DB tables mismatch'
             # Count rows in key business tables without printing contents.
             for (table,) in a:
-                if table not in {'finance','finances','documents','web_documents','jobs','customers','invoice_accounts','invoice_payments','reminders'}:continue
+                if table not in {'finance','finances','documents','web_documents','jobs','customers','invoice_accounts','invoice_payments','reminders','document_archive','document_archive_events'}:continue
                 assert src.execute('SELECT COUNT(*) FROM '+table).fetchone()==dst.execute('SELECT COUNT(*) FROM '+table).fetchone(),'restored DB row count mismatch'
 
 

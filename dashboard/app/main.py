@@ -30,6 +30,7 @@ from PIL import Image, UnidentifiedImageError, ImageOps
 from . import storage as st
 from . import finance_reports as fr
 from . import receivables as ar
+from . import document_archive as da
 from vendor.tosbot_documents import make_pdf, valid_item, total
 
 BASE = Path(__file__).resolve().parent
@@ -251,12 +252,11 @@ def overview(session=Depends(require_session)):
         j=con.execute("SELECT COUNT(*) n FROM jobs WHERE status NOT IN ('selesai','dibatalkan')").fetchone()['n']
         completed=con.execute("SELECT COUNT(*) n FROM jobs WHERE status='selesai'").fetchone()['n']
         recent=[dict(x) for x in con.execute('SELECT j.*,c.name customer FROM jobs j JOIN customers c ON c.id=j.customer_id ORDER BY j.created_at DESC LIMIT 6')]
-        docsum=con.execute('SELECT COALESCE(SUM(total),0) n FROM web_documents WHERE kind=?',('invoice',)).fetchone()['n']
-    impdocs=imported_totals("SELECT COALESCE(SUM(total),0) n FROM documents WHERE kind='invoice'")
-    docsum+=int(impdocs['n']) if impdocs else 0
+    docs=all_documents()
+    docsum=sum(int(d['total']) for d in docs if d['kind']=='invoice')
     trend=month_trend()
     return {'customers':c,'active_jobs':j,'completed_jobs':completed,'invoice_total':docsum,
-            'trend':trend,'recent_jobs':recent,'recent_documents':all_documents()[:6],
+            'trend':trend,'recent_jobs':recent,'recent_documents':docs[:6],
             'snapshot':snapshot_status()}
 
 
@@ -416,10 +416,11 @@ def correct_money(fid:int,data:MoneyCorrection,session=Depends(csrf)):
     return {'ok':True,'id':fid}
 
 
-def all_documents():
+def all_documents(include_archived=False):
     own=data_rows('SELECT id,kind,number,customer,attention,total,filename,created_at FROM web_documents ORDER BY created_at DESC,id DESC')
     with st.db() as con:
         converted={r['offer_id']:r['invoice_id'] for r in con.execute('SELECT * FROM offer_conversions')}
+        archived=da.records(con)
     for r in own:
         r['source']='dashboard';r['download']=f'/api/documents/web/{r["id"]}/download'
         r['converted_invoice_id']=converted.get(r['id'])
@@ -432,12 +433,41 @@ def all_documents():
         if con is not None:con.close()
     for r in imported:
         r['source']='telegram';r.pop('path',None);r['download']=f'/api/documents/bot/{r["id"]}/download'
-    return sorted(own+imported,key=lambda x:int(x['created_at']),reverse=True)
+    rows=[]
+    for d in own+imported:
+        a=archived.get(da.key(d))
+        if a and not include_archived:continue
+        if a:d.update(archived=True,archive_reason=a['reason'],archived_at=a['archived_at'])
+        rows.append(d)
+    return sorted(rows,key=lambda x:int(x['created_at']),reverse=True)
 
 
 @app.get('/api/documents')
 def documents(session=Depends(require_session)):
     return all_documents()
+
+
+@app.get('/api/documents/trash')
+def document_trash(session=Depends(require_session)):
+    present={da.key(d):d for d in all_documents(include_archived=True) if d.get('archived')}
+    with st.db() as con:
+        return [{**a,'id':a['doc_id'],'created_at':a['document_created_at'],
+                 'available':k in present,'download':present[k]['download'] if k in present else None}
+                for k,a in da.records(con).items()]
+
+
+@app.post('/api/documents/{source}/{docid}/archive')
+def archive_document(source:str,docid:int,data:da.ArchiveRequest,session=Depends(csrf)):
+    with st.db() as con:
+        con.execute('BEGIN IMMEDIATE')
+        return da.archive(con,source,docid,data,session['name'])
+
+
+@app.post('/api/documents/{source}/{docid}/restore')
+def restore_document(source:str,docid:int,data:da.RestoreRequest,session=Depends(csrf)):
+    with st.db() as con:
+        con.execute('BEGIN IMMEDIATE')
+        return da.restore(con,source,docid,data,session['name'])
 
 
 def company_config():
@@ -485,8 +515,10 @@ def issue_document(data,session,offer_id=None):
         # Serial reservation is atomic across concurrent dashboard requests.
         con.execute('BEGIN IMMEDIATE')
         if offer_id is not None:
+            da.assert_active(con,da.get_document(con,'dashboard',offer_id))
             existing=con.execute('SELECT w.id,w.number,w.total FROM offer_conversions c JOIN web_documents w ON w.id=c.invoice_id WHERE c.offer_id=?',(offer_id,)).fetchone()
             if existing:
+                da.assert_active(con,da.get_document(con,'dashboard',existing['id']))
                 return {**dict(existing),'download':f'/api/documents/web/{existing["id"]}/download','replayed':True}
         # Reserve sequential number in our own namespace, never collide with bot numbers.
         prefix='WEB-INV' if data.kind=='invoice' else 'WEB-PEN'
@@ -523,6 +555,7 @@ class OfferConversion(BaseModel):
 
 def offer_data(offer_id):
     with st.db() as con:
+        da.assert_active(con,da.get_document(con,'dashboard',offer_id))
         row=con.execute("SELECT id,number,customer,attention,total,items_json FROM web_documents WHERE id=? AND kind='offer'",(offer_id,)).fetchone()
     if not row:raise HTTPException(404,'Penawaran Dashboard tidak ditemukan.')
     r=dict(row)
@@ -1023,11 +1056,9 @@ def bridge_receivables(q:str='',status:str='all',limit:int=15,_=Depends(require_
 
 @app.get('/api/bridge/documents')
 def bridge_documents(_=Depends(require_bridge)):
-    sql="SELECT COUNT(*) count,COALESCE(SUM(kind='offer'),0) offers,COALESCE(SUM(kind='invoice'),0) invoices FROM "
-    with st.db() as con:
-        own=dict(con.execute(sql+'web_documents').fetchone())
-    imp=imported_totals(sql+'documents')
-    return {**{k:int(own[k])+int(imp[k] if imp else 0) for k in own},'source':'dashboard-and-telegram','snapshot':snapshot_status()}
+    docs=all_documents()
+    return {'count':len(docs),'offers':sum(d['kind']=='offer' for d in docs),
+            'invoices':sum(d['kind']=='invoice' for d in docs),'source':'dashboard-and-telegram','snapshot':snapshot_status()}
 
 @app.get('/api/bridge/jobs/{jid}')
 def bridge_job(jid:int,_=Depends(require_bridge)):
