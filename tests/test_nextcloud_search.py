@@ -51,7 +51,7 @@ def test_natural_routing_no_ai_or_database(monkeypatch):
     assert n.classify('Cari folder manual di Nextcloud')==('folder','manual')
     assert n.classify('File invoice ada di mana?')==('file','invoice')
     assert n.classify('Carikan invoice di Nextcloud')==('any','invoice')
-    for q in ('Buat invoice PT Contoh','Cari file /etc/passwd','Cari file log di VPS','Catat pembayaran invoice PT Contoh'):
+    for q in ('Tampilkan dokumen','Tampilkan semua dokumen','Buat invoice PT Contoh','Cari file /etc/passwd','Cari file log di VPS','Catat pembayaran invoice PT Contoh'):
         assert n.classify(q) is None
     monkeypatch.setattr(n,'load',lambda:C)
     search=Mock(return_value=n.parse(C,XML,['invoice'],'file'));monkeypatch.setattr(n,'search',search)

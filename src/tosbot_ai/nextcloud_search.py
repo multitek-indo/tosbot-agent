@@ -37,6 +37,7 @@ def classify(text):
     if command:
         return {'carifile':'file','carifolder':'folder','nextcloudstatus':'status'}[command[1].lower()],(command[2] or '').strip()
     # Keep explicit local filesystem requests and other business commands intact.
+    if re.fullmatch(r'(?i)(?:tolong\s+)?tampilkan\s+(?:semua\s+)?(?:dokumen|file|berkas|folder)[.!?]*',t):return None
     if re.search(r'(?i)\b(?:di|dalam|pada)\s+(?:vps|server|lokal)\b',t):return None
     m=re.fullmatch(r'(?is)(?:tolong\s+|mas\s+|pak\s+)?(?:cari(?:kan)?|temukan|tampilkan)\s+(file|berkas|dokumen|folder)\b\s*(.*)',t)
     if m:kind='folder' if m[1].lower()=='folder' else 'file';q=m[2]
@@ -94,13 +95,14 @@ def search_body(c,terms,kind):
     ET.SubElement(scope,DAV+'href').text='/files/'+quote(c.user,safe='')+('/'+quote(c.scope,safe='/') if c.scope else '')
     ET.SubElement(scope,DAV+'depth').text='infinity'
     where=ET.SubElement(basic,DAV+'where')
-    filters=len(terms)+(kind=='file')
+    filters=len(terms)+(kind in ('file','folder'))
     parent=ET.SubElement(where,DAV+'and') if filters>1 else where
     for t in terms:
         node=ET.SubElement(parent,DAV+'like')
         ET.SubElement(ET.SubElement(node,DAV+'prop'),DAV+'displayname')
         ET.SubElement(node,DAV+'literal').text='%'+t+'%'
     if kind=='file':ET.SubElement(ET.SubElement(parent,DAV+'not'),DAV+'is-collection')
+    if kind=='folder':ET.SubElement(parent,DAV+'is-collection')
     order=ET.SubElement(ET.SubElement(basic,DAV+'orderby'),DAV+'order')
     ET.SubElement(ET.SubElement(order,DAV+'prop'),DAV+'getlastmodified')
     ET.SubElement(order,DAV+'descending')
@@ -207,7 +209,7 @@ def route(update,tg,s):
         if c is None:tg.say(s.owner_id,'Pencarian Nextcloud belum diaktifkan. Hubungi engineer.');return True
         if kind=='status':
             # A real read-only search confirms endpoint/auth, not every folder.
-            rows,_=search(c,'tosbot-healthcheck-nonexistent-marker','any')
+            search(c,'tosbot-healthcheck-nonexistent-marker','any')
             tg.say(s.owner_id,'Nextcloud SEARCH merespons. Akun/folder yang dikonfigurasi dapat dicari.');return True
         rows,limited=search(c,q,kind)
         result=render(rows,limited)
