@@ -120,4 +120,4 @@ R10 lulus regresi Python 3.12/3.14 dan fresh Core CI pada Ubuntu 24.04. Deployme
 
 ## Nextcloud File Search (R11)
 
-Pencarian metadata langsung melalui WebDAV SEARCH, terpisah dari Knowledge Base. Opsional, nonaktif tanpa konfigurasi, chat pribadi owner saja. [Panduan konfigurasi dan penggunaan](docs/NEXTCLOUD_FILE_SEARCH_R11.md).
+Pencarian metadata langsung melalui WebDAV SEARCH, terpisah dari Knowledge Base. Opsional, nonaktif tanpa konfigurasi, chat pribadi owner dan trusted group yang di-whitelist (mention/reply). [Panduan konfigurasi dan penggunaan](docs/NEXTCLOUD_FILE_SEARCH_R11.md).

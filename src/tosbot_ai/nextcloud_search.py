@@ -203,24 +203,46 @@ def route(update,tg,s):
     user=msg.get('from') or {};chat=msg.get('chat') or {}
     if (chat.get('type')!='private' or chat.get('id')!=s.owner_id or user.get('id')!=s.owner_id
         or user.get('is_bot') or msg.get('sender_chat')):return True
+    return _respond(tg,s.owner_id,parsed)
+
+def route_group(update,tg,s,clean):
+    """Caller has checked addressing; reuse the explicit trusted-group ACL."""
+    parsed=classify(clean)
+    if parsed is None:return False
+    msg=update.get('message') or {}
+    chat=msg.get('chat') or {};user=msg.get('from') or {}
+    chat_id=chat.get('id')
+    if (chat.get('type') not in ('group','supergroup') or not isinstance(chat_id,int)
+        or not getattr(s,'groups_enabled',False) or not getattr(s,'trusted_group_admin',False)
+        or chat_id not in getattr(s,'allowed_group_ids',())
+        or not isinstance(user.get('id'),int) or user.get('is_bot') or msg.get('sender_chat')):
+        return True
+    # The shared group router strips our verified @username. A remaining
+    # command suffix belongs to a different bot and must not run this tool.
+    if re.match(r'^/\w+@\w+',clean):return True
+    return _respond(tg,chat_id,parsed,reply_to_message_id=msg.get('message_id'),
+                    message_thread_id=msg.get('message_thread_id'))
+
+def _respond(tg,chat_id,parsed,**kwargs):
     kind,q=parsed
+    def say(body,**extra):tg.say(chat_id,body,**kwargs,**extra)
     try:
         c=load()
-        if c is None:tg.say(s.owner_id,'Pencarian Nextcloud belum diaktifkan. Hubungi engineer.');return True
+        if c is None:say('Pencarian Nextcloud belum diaktifkan. Hubungi engineer.');return True
         if kind=='status':
             # A real read-only search confirms endpoint/auth, not every folder.
             search(c,'tosbot-healthcheck-nonexistent-marker','any')
-            tg.say(s.owner_id,'Nextcloud SEARCH merespons. Akun/folder yang dikonfigurasi dapat dicari.');return True
+            say('Nextcloud SEARCH merespons. Akun/folder yang dikonfigurasi dapat dicari.');return True
         rows,limited=search(c,q,kind)
         result=render(rows,limited)
-        if isinstance(result,str):tg.say(s.owner_id,result)
+        if isinstance(result,str):say(result)
         else:
             body,buttons=result
-            tg.say(s.owner_id,body,reply_markup={'inline_keyboard':buttons})
-    except SearchError as exc:tg.say(s.owner_id,str(exc))
+            say(body,reply_markup={'inline_keyboard':buttons})
+    except SearchError as exc:say(str(exc))
     except Exception:
         LOG.warning('Nextcloud search failed (details redacted)')
-        tg.say(s.owner_id,'Pencarian Nextcloud mengalami kendala. Hubungi engineer.')
+        say('Pencarian Nextcloud mengalami kendala. Hubungi engineer.')
     return True
 
 def main():
