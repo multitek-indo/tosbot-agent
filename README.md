@@ -1,12 +1,12 @@
 # TosBot AI Agent + Operations Dashboard
 
-[![Release](https://img.shields.io/badge/release-v1.14.0--rc.2-blue)](https://github.com/multitek-indo/tosbot-agent/releases/tag/v1.14.0-rc.2) [![CI](https://github.com/multitek-indo/tosbot-agent/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/multitek-indo/tosbot-agent/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/badge/release-v1.14.0--rc.3-blue)](https://github.com/multitek-indo/tosbot-agent/releases/tag/v1.14.0-rc.3) [![CI](https://github.com/multitek-indo/tosbot-agent/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/multitek-indo/tosbot-agent/actions/workflows/ci.yml)
 
 Asisten operasional melalui Telegram dan dashboard web untuk administrasi bisnis, keuangan, invoice, servis, pengingat, Knowledge Base dan pengelolaan VPS.
 
-**Agent:** v1.14.0-rc.2 · **Dashboard:** v0.4.0-rc.2  
+**Agent:** v1.14.0-rc.3 · **Dashboard:** v0.4.0-rc.3  
 **Platform:** Ubuntu 24.04, systemd, Python, SQLite  
-**Status:** kandidat R10.1; publikasi setelah regression dan fresh Core CI lulus. Bukan sertifikasi stable.
+**Status:** kandidat R12; publikasi setelah regression dan fresh Core CI lulus. Bukan sertifikasi stable.
 
 ## 📚 Manual Book — Bahasa Indonesia
 
@@ -15,7 +15,7 @@ Asisten operasional melalui Telegram dan dashboard web untuk administrasi bisnis
 | **User Manual Book R10** | 12 bab — cara menggunakan Telegram, dashboard, pembuatan PDF, keuangan, piutang, pembayaran, pelanggan, servis, pengingat, arsip dan Knowledge Base | [Baca User Manual](docs/manuals/TosBot_User_Manual_R10.md) |
 | **Engineer Manual Book R10** | 13 bab — instalasi dari VPS kosong, Core/Full, konfigurasi, integrasi, backup, restore, migrasi, upgrade dan troubleshooting | [Baca Engineer Manual](docs/manuals/TosBot_Engineer_Manual_R10.md) |
 
-[Folder semua manual](docs/manuals/) · [Release terbaru](https://github.com/multitek-indo/tosbot-agent/releases/tag/v1.14.0-rc.2) · [Panduan instalasi R10](docs/R10_RELEASE_CANDIDATE.md) · [Catatan rilis](docs/RELEASE_NOTES_V1_14_RC2.md)
+[Folder semua manual](docs/manuals/) · [Release terbaru](https://github.com/multitek-indo/tosbot-agent/releases/tag/v1.14.0-rc.3) · [Panduan instalasi R10](docs/R10_RELEASE_CANDIDATE.md) · [Catatan rilis](docs/RELEASE_NOTES_V1_14_RC3.md)
 
 Buku panduan adalah edisi web Markdown yang dapat dibaca langsung di GitHub. Gunakan versi R10 ini sebagai acuan utama; panduan historis v1.13.1 bukan prosedur upgrade VPS yang sudah dikustomisasi.
 
@@ -43,7 +43,7 @@ Dashboard dan Agent menggunakan database SQLite terpisah. Snapshot Agent disinkr
 ```bash
 sudo apt-get update
 sudo apt-get install -y git ca-certificates curl
-git clone --branch v1.14.0-rc.2 https://github.com/multitek-indo/tosbot-agent.git
+git clone --branch v1.14.0-rc.3 https://github.com/multitek-indo/tosbot-agent.git
 cd tosbot-agent
 cat VERSION dashboard/VERSION
 sudo bash scripts/install_production.sh --core-only
@@ -121,3 +121,7 @@ R10 lulus regresi Python 3.12/3.14 dan fresh Core CI pada Ubuntu 24.04. Deployme
 ## Nextcloud File Search (R11)
 
 Pencarian metadata langsung melalui WebDAV SEARCH, terpisah dari Knowledge Base. Opsional, nonaktif tanpa konfigurasi, chat pribadi owner dan trusted group yang di-whitelist (mention/reply). [Panduan konfigurasi dan penggunaan](docs/NEXTCLOUD_FILE_SEARCH_R11.md).
+
+## R12 — Dashboard Workspace
+
+Pencarian, filter, pengurutan, pagination, tab dokumen, jadwal WIB, dan shortcut Ringkasan. [Panduan pengguna/engineer R12](docs/DASHBOARD_WORKSPACE_R12.md). Filter lokal untuk daftar lengkap servis/pelanggan/dokumen/pengingat; piutang dan keuangan memakai filter server. Tidak mengubah formula keuangan.

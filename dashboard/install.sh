@@ -139,4 +139,4 @@ INSTALASI DASHBOARD SELESAI.
 7. Sidebar desktop auto-hide; arahkan mouse ke deretan ikon untuk membuka, klik ☰ untuk menyematkan.
 MSG
 
-echo "Dashboard v0.4.0-rc.2 siap. Untuk integrasi chatbot, setelah upgrade TosBot jalankan: sudo bash /opt/tosbot-dashboard/scripts/connect_telegram.sh"
+echo "Dashboard v0.4.0-rc.3 siap. Untuk integrasi chatbot, setelah upgrade TosBot jalankan: sudo bash /opt/tosbot-dashboard/scripts/connect_telegram.sh"

@@ -1,0 +1,3 @@
+# TosBot v1.14.0-rc.3 — R12 Dashboard Workspace
+
+Prerelease, Agent 1.14.0-rc.3 / Dashboard 0.4.0-rc.3. Includes R11 Nextcloud metadata search for owner and explicit trusted group, and R12 dashboard search/filter/sort/pagination, document tabs, finance shortcuts and all snapshot reminders. No schema migration. Read docs/DASHBOARD_WORKSPACE_R12.md and docs/NEXTCLOUD_FILE_SEARCH_R11.md. Fresh Core, regression and synthetic Chromium interaction CI required; real browser and full ONNX/WebDAV deployment not certified. Use selective patch for existing VPS.
