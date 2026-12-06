@@ -55,7 +55,7 @@ def test_natural_routing_no_ai_or_database(monkeypatch):
         assert n.classify(q) is None
     monkeypatch.setattr(n,'load',lambda:C)
     search=Mock(return_value=n.parse(C,XML,['invoice'],'file'));monkeypatch.setattr(n,'search',search)
-    s=SimpleNamespace(owner_id=55)
+    s=SimpleNamespace(owner_id=55,groups_enabled=False)
     tg=Mock();engine=Mock()
     def update(chat,user,kind):
         return {'message':{'text':'Cari file invoice','chat':{'id':chat,'type':kind},'from':{'id':user}}}

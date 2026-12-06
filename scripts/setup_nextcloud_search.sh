@@ -46,4 +46,4 @@ except Exception:
 print('Configuration stored privately.')
 PY
 runuser -u "$U" -- env PYTHONPATH=/opt/tosbot-ai/src /opt/tosbot-ai/venv/bin/python -m tosbot_ai.nextcloud_search --check
-echo 'Nextcloud integration is ready for an owner-private Telegram test. No service restart required for config changes.'
+echo 'Nextcloud integration is ready for owner-private and trusted-group Telegram tests. No service restart required for config changes.'
