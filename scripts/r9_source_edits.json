@@ -1,0 +1,34 @@
+[
+  [
+    "import logging\nimport re\nfrom datetime import datetime",
+    "import logging\nimport re\nimport hashlib\nimport math\nimport time\nfrom email.utils import parsedate_to_datetime\nfrom datetime import datetime"
+  ],
+  [
+    "log=logging.getLogger(__name__)\nACTIONS=",
+    "log=logging.getLogger(__name__)\n# Shared between owner/group AI instances in this bot process; never persisted.\n_RATE_LIMIT_UNTIL={}\n\n\ndef _provider_id(name,key,base,model):\n    return name,hashlib.sha256(key.encode()).hexdigest(),base.rstrip('/'),model\n\n\ndef _retry_seconds(response):\n    raw=response.headers.get('Retry-After','')\n    try:\n        seconds=float(raw)\n    except (ValueError,TypeError):\n        try:seconds=parsedate_to_datetime(raw).timestamp()-time.time()\n        except (ValueError,TypeError,OverflowError,OSError):seconds=60.0\n    return max(1.0,seconds) if math.isfinite(seconds) else 60.0\n\n\nACTIONS="
+  ],
+  [
+    "- Untuk pertanyaan piutang, invoice belum lunas, pembayaran invoice, atau jatuh tempo gunakan receivables_report (hanya baca).",
+    "- Gunakan receivables_report hanya bila pengguna meminta informasi piutang, status pembayaran atau jatuh tempo (hanya baca). Pernyataan tentang rencana, niat, atau pembayaran di masa depan yang belum terjadi bukan permintaan laporan dan bukan pencatatan: chat atau clarify sesuai konteks. Jika ada permintaan pengingat eksplisit, gunakan reminder_add. Jangan mengubah pernyataan menjadi permintaan tindakan hanya karena ada kata invoice atau tagihan."
+  ],
+  [
+    "  due='YYYY-MM-DDTHH:MM:SS' waktu Asia/Jakarta dari now; jika tidak ada jam, due=null.",
+    "  due='YYYY-MM-DDTHH:MM:SS' waktu Asia/Jakarta dari now. Tanggal/hari seperti besok, Senin, atau setiap hari BUKAN jam. Jika pengguna tidak menetapkan jam (baik di pesan terakhir maupun konteks pengingat yang jelas), due WAJIB null atau action clarify dengan pertanyaan jam. Jangan memakai tengah malam, jam saat ini, jam kerja default atau perkiraan sendiri. Pertahankan judul dan pola pengulangan bila diketahui."
+  ],
+  [
+    "        for name, key, base, model in providers:\n            try:",
+    "        for name, key, base, model in providers:\n            identity=_provider_id(name,key,base,model)\n            until=_RATE_LIMIT_UNTIL.get(identity,0.0)\n            if until>time.monotonic():\n                errors.append(f'{name}:rate_limit_cooldown')\n                continue\n            _RATE_LIMIT_UNTIL.pop(identity,None)\n            try:"
+  ],
+  [
+    "                status=getattr(getattr(exc,'response',None),'status_code',None)\n                errors.append",
+    "                response=getattr(exc,'response',None)\n                status=getattr(response,'status_code',None)\n                if status==429:\n                    seconds=_retry_seconds(response)\n                    _RATE_LIMIT_UNTIL[identity]=time.monotonic()+seconds\n                    log.warning('AI rate limit: %s; cooldown %.0f seconds',name,seconds)\n                errors.append"
+  ],
+  [
+    "        raise RuntimeError('Groq dan Gemini tidak merespons dengan benar. Cek API key, model, kuota, atau koneksi.')",
+    "        if providers and all(_RATE_LIMIT_UNTIL.get(_provider_id(*p),0.0)>time.monotonic() for p in providers):\n            raise RuntimeError('Layanan AI sedang mencapai batas permintaan. Coba lagi setelah batas pulih.')\n        raise RuntimeError('Groq dan Gemini tidak merespons dengan benar. Cek API key, model, kuota, atau koneksi.')"
+  ],
+  [
+    "        # Targeted semantic repair only on low-confidence or blank document patches.\n        # Backend validations and confirmation policies still apply to the final JSON.\n        needs_repair=(parsed.get('action')=='clarify' and len(text.split())>=4) or (",
+    "        # A meaningful clarification is already a valid answer. Do not spend\n        # another model call trying to guess intentionally missing user facts.\n        # Repair only malformed clarification or an empty document patch.\n        ambiguity=parsed.get('ambiguity')\n        needs_repair=(parsed.get('action')=='clarify' and not (isinstance(ambiguity,str) and ambiguity.strip()) and len(text.split())>=4) or ("
+  ]
+]

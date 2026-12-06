@@ -3,12 +3,34 @@ from __future__ import annotations
 import json
 import logging
 import re
+import hashlib
+import math
+import time
+from email.utils import parsedate_to_datetime
 from datetime import datetime
 from typing import Any
 import httpx
 from .config import Settings
 
 log=logging.getLogger(__name__)
+# Shared between owner/group AI instances in this bot process; never persisted.
+_RATE_LIMIT_UNTIL={}
+
+
+def _provider_id(name,key,base,model):
+    return name,hashlib.sha256(key.encode()).hexdigest(),base.rstrip('/'),model
+
+
+def _retry_seconds(response):
+    raw=response.headers.get('Retry-After','')
+    try:
+        seconds=float(raw)
+    except (ValueError,TypeError):
+        try:seconds=parsedate_to_datetime(raw).timestamp()-time.time()
+        except (ValueError,TypeError,OverflowError,OSError):seconds=60.0
+    return max(1.0,seconds) if math.isfinite(seconds) else 60.0
+
+
 ACTIONS={
     'server_status','server_disk','server_memory','server_service_status','server_service_restart',
     'server_directory_list','server_directory_count','server_directory_tree',
@@ -110,10 +132,10 @@ Aturan:
   Permintaan lanjutan "jadikan PDF" setelah laporan keuangan mempertahankan periode/filter sebelumnya.
   PDF laporan keuangan hanya-baca dan tidak perlu konfirmasi invoice, bahkan jika draft invoice aktif.
   Jika diminta rincian lengkap, detail:true. Jika hanya jumlah/ringkasan, detail:false.
-- Untuk pertanyaan piutang, invoice belum lunas, pembayaran invoice, atau jatuh tempo gunakan receivables_report (hanya baca). data={q: nama pelanggan atau nomor invoice atau '', status:'all'|'untracked'|'unpaid'|'partial'|'paid'|'overdue'|'review'}. Bila meminta semua invoice belum lunas, gunakan status:'outstanding' (mencakup belum lunas dan sebagian dibayar). Jangan menganggap invoice lama belum lunas bila status belum diverifikasi. Jika pengguna secara eksplisit meminta mencatat pembayaran invoice yang benar-benar sudah diterima, gunakan invoice_payment_prepare (hanya membuat rancangan, belum mencatat kas). Jangan gunakan finance_add. data={q: nomor invoice atau nama pelanggan yang disebut, amount: integer rupiah positif, date: YYYY-MM-DD atau null bila tidak disebut, note: string}. Jangan menebak nominal pelunasan, nama, atau tanggal. Jika nominal atau invoice tidak jelas, clarify. Pertanyaan, contoh, rencana membayar, pengingat, instruksi negatif, dan permintaan membatalkan pembayaran bukan permintaan mencatat pembayaran. Jangan menebak pelanggan, status atau nilai.
+- Gunakan receivables_report hanya bila pengguna meminta informasi piutang, status pembayaran atau jatuh tempo (hanya baca). Pernyataan tentang rencana, niat, atau pembayaran di masa depan yang belum terjadi bukan permintaan laporan dan bukan pencatatan: chat atau clarify sesuai konteks. Jika ada permintaan pengingat eksplisit, gunakan reminder_add. Jangan mengubah pernyataan menjadi permintaan tindakan hanya karena ada kata invoice atau tagihan. data={q: nama pelanggan atau nomor invoice atau '', status:'all'|'untracked'|'unpaid'|'partial'|'paid'|'overdue'|'review'}. Bila meminta semua invoice belum lunas, gunakan status:'outstanding' (mencakup belum lunas dan sebagian dibayar). Jangan menganggap invoice lama belum lunas bila status belum diverifikasi. Jika pengguna secara eksplisit meminta mencatat pembayaran invoice yang benar-benar sudah diterima, gunakan invoice_payment_prepare (hanya membuat rancangan, belum mencatat kas). Jangan gunakan finance_add. data={q: nomor invoice atau nama pelanggan yang disebut, amount: integer rupiah positif, date: YYYY-MM-DD atau null bila tidak disebut, note: string}. Jangan menebak nominal pelunasan, nama, atau tanggal. Jika nominal atau invoice tidak jelas, clarify. Pertanyaan, contoh, rencana membayar, pengingat, instruksi negatif, dan permintaan membatalkan pembayaran bukan permintaan mencatat pembayaran. Jangan menebak pelanggan, status atau nilai.
 - Permintaan agenda operasional HARI INI atau ringkasan bisnis hari ini -> briefing_report, data={}. Jika meminta tanggal lain, jelaskan bahwa ringkasan hanya mendukung hari ini. Jangan menganggap jadwal otomatis diaktifkan oleh AI.
 - 'ingatkan besok jam 9 bayar listrik' -> reminder_add, title='bayar listrik',
-  due='YYYY-MM-DDTHH:MM:SS' waktu Asia/Jakarta dari now; jika tidak ada jam, due=null.
+  due='YYYY-MM-DDTHH:MM:SS' waktu Asia/Jakarta dari now. Tanggal/hari seperti besok, Senin, atau setiap hari BUKAN jam. Jika pengguna tidak menetapkan jam (baik di pesan terakhir maupun konteks pengingat yang jelas), due WAJIB null atau action clarify dengan pertanyaan jam. Jangan memakai tengah malam, jam saat ini, jam kerja default atau perkiraan sendiri. Pertahankan judul dan pola pengulangan bila diketahui.
   Untuk pengingat berulang eksplisit gunakan repeat='daily' (setiap hari) atau 'weekly' (setiap minggu; hari dari due pertama yang akan datang); default 'once'. Jadwal bulanan, hari kerja saja atau jadwal kompleks belum didukung: clarify. Jika pengguna ingin edit, tunda atau batalkan pengingat yang sudah ada, gunakan reminder_list agar pengguna memilih tombol; jangan membuat pengingat baru. Jangan mencatat pengingat dari kalimat negatif atau contoh hipotetis.
 - 'buat invoice PT ABC' -> document_create, doc_type='invoice', customer='PT ABC'.
 - 'buatkan penawaran untuk PT CONTOH' -> document_create, doc_type='offer', customer='PT CONTOH'.
@@ -206,6 +228,12 @@ class AI:
             log.error('AI unavailable: no configured providers (GROQ_API_KEY/GEMINI_API_KEY missing)')
             raise RuntimeError('AI belum dikonfigurasi. Isi GROQ_API_KEY pada /etc/tosbot-ai/tosbot.env.')
         for name, key, base, model in providers:
+            identity=_provider_id(name,key,base,model)
+            until=_RATE_LIMIT_UNTIL.get(identity,0.0)
+            if until>time.monotonic():
+                errors.append(f'{name}:rate_limit_cooldown')
+                continue
+            _RATE_LIMIT_UNTIL.pop(identity,None)
             try:
                 endpoint=base.rstrip('/')+'/chat/completions'
                 payload={'model':model, 'messages':messages}
@@ -236,9 +264,16 @@ class AI:
                 return content
             except (ValueError, KeyError, IndexError, httpx.HTTPError,TypeError) as exc:
                 # Jangan log body API, token, atau isi chat pengguna.
-                status=getattr(getattr(exc,'response',None),'status_code',None)
+                response=getattr(exc,'response',None)
+                status=getattr(response,'status_code',None)
+                if status==429:
+                    seconds=_retry_seconds(response)
+                    _RATE_LIMIT_UNTIL[identity]=time.monotonic()+seconds
+                    log.warning('AI rate limit: %s; cooldown %.0f seconds',name,seconds)
                 errors.append(f'{name}:{type(exc).__name__} HTTP={status}')
         log.warning('AI unavailable: %s','; '.join(errors))
+        if providers and all(_RATE_LIMIT_UNTIL.get(_provider_id(*p),0.0)>time.monotonic() for p in providers):
+            raise RuntimeError('Layanan AI sedang mencapai batas permintaan. Coba lagi setelah batas pulih.')
         raise RuntimeError('Groq dan Gemini tidak merespons dengan benar. Cek API key, model, kuota, atau koneksi.')
 
     def understand(self,text:str,history:list, draft:dict|None) -> dict:
@@ -256,9 +291,11 @@ class AI:
         if not parsed or parsed.get('action') not in ACTIONS:
             raise RuntimeError('Respons AI tidak sesuai format; coba kirim ulang kalimatnya.')
         if not isinstance(parsed.get('data'),dict): parsed['data']={}
-        # Targeted semantic repair only on low-confidence or blank document patches.
-        # Backend validations and confirmation policies still apply to the final JSON.
-        needs_repair=(parsed.get('action')=='clarify' and len(text.split())>=4) or (
+        # A meaningful clarification is already a valid answer. Do not spend
+        # another model call trying to guess intentionally missing user facts.
+        # Repair only malformed clarification or an empty document patch.
+        ambiguity=parsed.get('ambiguity')
+        needs_repair=(parsed.get('action')=='clarify' and not (isinstance(ambiguity,str) and ambiguity.strip()) and len(text.split())>=4) or (
             parsed.get('action')=='document_update' and not parsed['data'].get('patch'))
         if needs_repair:
             try:
