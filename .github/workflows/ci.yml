@@ -26,3 +26,20 @@ jobs:
       - run: python -m pytest -q dashboard/tests
       - run: node --check dashboard/app/static/app.js
       - run: bash -n scripts/install_production.sh && bash -n scripts/enable_knowledge.sh
+  fresh-core:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fresh core installation on systemd VM
+        run: sudo bash scripts/install_production.sh --core-only
+      - name: Configure local bridge without Telegram
+        run: sudo bash /opt/tosbot-dashboard/scripts/connect_telegram.sh --configure-only
+      - name: Verify fresh core runtime
+        run: sudo env GITHUB_ACTIONS=true python3 scripts/verify_fresh_core.py
+      - name: Existing install must be rejected
+        run: |
+          if sudo bash scripts/install_production.sh --core-only; then
+            echo 'Fresh-only guard failed'
+            exit 1
+          fi

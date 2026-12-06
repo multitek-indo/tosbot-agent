@@ -35,8 +35,8 @@ if [[ ! -e /etc/tosbot-dashboard/dashboard.env ]]; then
   cat > /etc/tosbot-dashboard/dashboard.env <<'ENV'
 DASHBOARD_DATA_DIR=/var/lib/tosbot-dashboard
 DASHBOARD_COOKIE_SECURE=true
-COMPANY_NAME=PT IMA MULTITEK INDONESIA
-COMPANY_CITY=Salatiga
+COMPANY_NAME=Perusahaan Anda
+COMPANY_CITY=
 # Isi sesuai surat perusahaan Anda bila diperlukan.
 COMPANY_ADDRESS=
 COMPANY_PHONE=
@@ -135,4 +135,4 @@ INSTALASI DASHBOARD SELESAI.
 7. Sidebar desktop auto-hide; arahkan mouse ke deretan ikon untuk membuka, klik ☰ untuk menyematkan.
 MSG
 
-echo "Dashboard v0.3.0 siap. Untuk integrasi chatbot, setelah upgrade TosBot jalankan: sudo bash /opt/tosbot-dashboard/scripts/connect_telegram.sh"
+echo "Dashboard v0.4.0-rc.1 siap. Untuk integrasi chatbot, setelah upgrade TosBot jalankan: sudo bash /opt/tosbot-dashboard/scripts/connect_telegram.sh"

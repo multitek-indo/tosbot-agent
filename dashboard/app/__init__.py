@@ -1,1 +1,2 @@
-"""TosBot Operations Dashboard 0.1.0"""
+"""TosBot Operations Dashboard."""
+__version__ = "0.4.0-rc.1"

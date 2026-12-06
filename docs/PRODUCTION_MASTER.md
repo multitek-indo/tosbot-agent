@@ -37,3 +37,7 @@ Fresh Ubuntu VPS only:
    separately only if migrating; use distinct bot tokens for concurrent VPS.
 
 The canonical active source is merged. The unified installer remains a candidate until fresh-install acceptance with the verified ONNX model and private configuration is recorded. Older release tags do not include this source.
+
+## R10 candidate
+
+For a clean core-only installation without the private semantic model, use `sudo bash scripts/install_production.sh --core-only`. This does not install or enable semantic/OCR timers. Full mode remains checksum-gated. See [R10 guide](R10_RELEASE_CANDIDATE.md) for current version, test boundaries and post-install steps.
