@@ -10,6 +10,7 @@ from .finance_reports import run_report, report_params, finance_pdf_followup, fr
 from .finance_confirmation import prepare_finance, handle_finance_control
 from .daily_briefing import READ, is_briefing_request, read_briefing
 from . import reminder_manager as reminders
+from . import invoice_payment as invoice_pay
 from .config import Settings
 from .documents import currency,make_pdf,total,valid_item
 from .server import disk,memory,service_status,restart_service,status,validate_service
@@ -531,6 +532,20 @@ class Engine:
         finance_control=handle_finance_control(self,text)
         if finance_control is not None:return finance_control,None
         if text.casefold() in reminders.LIST:return self._reminder_list(),None
+        if invoice_pay.domain(text) and not reminders.is_reminder_request(text):
+            # Interpret payment-related language without exposing an active document draft.
+            try:plan=self.ai.understand(text,[],None)
+            except RuntimeError:return 'AI belum dapat membaca permintaan pembayaran. Coba lagi.',None
+            action=plan.get('action');data=plan.get('data') or {}
+            if action=='invoice_payment_prepare':
+                if re.search(r'(?i)\b(?:jangan|tidak usah|tidak perlu|belum mau)\s+(?:tolong\s+)?(?:catat|simpan|bayar|lunasi)',text):
+                    return 'Tidak ada pembayaran yang dibuat.',None
+                return invoice_pay.prepare(self,data),None
+            if action=='receivables_report':
+                if self.business_bridge is None or not self.business_bridge.token:return 'Integrasi Dashboard belum aktif.',None
+                return self.business_bridge.receivables(data),None
+            if action=='clarify':return str(data.get('question') or plan.get('reply') or 'Sebutkan invoice, nominal, dan tanggal pembayaran.'),None
+            return 'Apakah Anda ingin mencatat pembayaran invoice atau melihat status piutang? Tidak ada uang yang dicatat.',None
         if text.casefold() in READ:
             return read_briefing(self.db,self.s.owner_id,self.business_bridge,datetime.now(self.s.tz)),None
         # A PDF conversion of an explicitly referenced financial report must

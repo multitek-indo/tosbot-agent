@@ -31,6 +31,7 @@ from . import storage as st
 from . import finance_reports as fr
 from . import receivables as ar
 from . import document_archive as da
+from . import payment_drafts as pd
 from vendor.tosbot_documents import make_pdf, valid_item, total
 
 BASE = Path(__file__).resolve().parent
@@ -1047,6 +1048,20 @@ def bridge_briefing(_=Depends(require_bridge)):
              'unscheduled':unscheduled,'invalid_dates':invalid,'today':due[:5],'late':late[:5]},
             'cash':{'today':daily,'month':{k:finance[k] for k in ('income','expense')},'snapshot':finance['snapshot']},
             'receivables':{k:receivable[k] for k in ('outstanding','overdue','due_today','unknown_matching_query','review_count','missing_tracked_count','snapshot')}}
+
+
+@app.post('/api/bridge/payment-drafts')
+def bridge_payment_prepare(data:pd.Prepare,_=Depends(require_bridge)):
+    with st.db() as con:
+        con.execute('BEGIN IMMEDIATE')
+        return pd.prepare(con,all_documents(),snapshot_status(),data)
+
+
+@app.post('/api/bridge/payment-drafts/action')
+def bridge_payment_action(data:pd.Action,_=Depends(require_bridge)):
+    with st.db() as con:
+        con.execute('BEGIN IMMEDIATE')
+        return pd.act(con,all_documents(),snapshot_status(),data)
 
 
 @app.get('/api/bridge/receivables')

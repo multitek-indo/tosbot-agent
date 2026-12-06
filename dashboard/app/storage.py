@@ -144,6 +144,12 @@ def initialize():
           number TEXT NOT NULL, action TEXT NOT NULL, reason TEXT NOT NULL,
           actor TEXT NOT NULL, created_at INTEGER NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS telegram_payment_drafts (
+          token TEXT PRIMARY KEY, chat_id INTEGER NOT NULL,
+          revision INTEGER NOT NULL, state TEXT NOT NULL,
+          payload TEXT NOT NULL, created_at INTEGER NOT NULL, expires INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_telegram_payment_chat ON telegram_payment_drafts(chat_id,expires);
         CREATE TABLE IF NOT EXISTS events (
           id INTEGER PRIMARY KEY AUTOINCREMENT, actor TEXT NOT NULL,
           action TEXT NOT NULL, object_id TEXT NOT NULL DEFAULT '',

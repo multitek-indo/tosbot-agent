@@ -13,6 +13,7 @@ from .group import GroupAssistant
 from .business_bridge import BusinessBridge
 from .finance_confirmation import FinancePreview, handle_finance_control
 from . import reminder_manager as reminders
+from . import invoice_payment as invoice_pay
 from .daily_briefing import control as briefing_control, tick as briefing_tick, is_schedule_control
 from types import SimpleNamespace
 import re
@@ -75,12 +76,12 @@ def _say_finance_aware(tg,chat_id,reply,**kwargs):
         kwargs['reply_markup']={'inline_keyboard':[[
             {'text':'✅ Simpan','callback_data':'fin:save:'+reply.code},
             {'text':'❌ Batal','callback_data':'fin:cancel:'+reply.code}]]}
-    elif isinstance(reply,reminders.ReminderMessage):
+    elif isinstance(reply,(reminders.ReminderMessage,invoice_pay.PaymentMessage)):
         kwargs['reply_markup']={'inline_keyboard':reply.keyboard}
     tg.say(chat_id,str(reply),**kwargs)
 
 
-def _finance_callback(update,tg,engine,s,db=None,bot_user_id=0):
+def _finance_callback(update,tg,engine,s,db=None,bot_user_id=0,business_bridge=None):
     cb=update.get('callback_query')
     if not isinstance(cb,dict):return
     cid=cb.get('id')
@@ -90,11 +91,12 @@ def _finance_callback(update,tg,engine,s,db=None,bot_user_id=0):
         except Exception:log.warning('callback acknowledgement failed')
     data=cb.get('data')
     reminder=isinstance(data,str) and data.startswith('rem:')
+    payment=isinstance(data,str) and invoice_pay.CALLBACK.fullmatch(data) is not None
     m=re.fullmatch(r'fin:(save|cancel):([0-9a-f]{8})',data) if isinstance(data,str) else None
     msg=cb.get('message') or {}
     chat=msg.get('chat') or {};user=cb.get('from') or {};chat_id=chat.get('id')
     sender=msg.get('from') or {}
-    if (not m and not reminder) or not isinstance(chat_id,int) or not isinstance(user.get('id'),int) or user.get('is_bot') or sender.get('is_bot') is not True or (bot_user_id and sender.get('id')!=bot_user_id):
+    if (not m and not reminder and not payment) or not isinstance(chat_id,int) or not isinstance(user.get('id'),int) or user.get('is_bot') or sender.get('is_bot') is not True or (bot_user_id and sender.get('id')!=bot_user_id):
         ack('Tombol tidak berlaku.');return
     private=chat.get('type')=='private' and chat_id==s.owner_id==user['id']
     group=(chat.get('type') in ('group','supergroup') and getattr(s,'groups_enabled',False)
@@ -104,7 +106,9 @@ def _finance_callback(update,tg,engine,s,db=None,bot_user_id=0):
     try:
         scoped=SimpleNamespace(db=engine.db if private else db,s=SimpleNamespace(owner_id=chat_id))
         if scoped.db is None:raise RuntimeError('store unavailable')
-        if reminder:
+        if payment:
+            reply=invoice_pay.callback(business_bridge,chat_id,user['id'],data)
+        elif reminder:
             reply=reminders.act(scoped.db,chat_id,s.tz,data)
         else:
             command='/konfirmasiuang ' if m[1]=='save' else '/bataluang '
@@ -115,7 +119,7 @@ def _finance_callback(update,tg,engine,s,db=None,bot_user_id=0):
     ack('Diproses. Lihat hasil pengingat.' if reminder else 'Diproses. Lihat hasil transaksi.')
     try:
         tg.call('editMessageText',{'chat_id':chat_id,'message_id':msg['message_id'],'text':reply,
-                                  'reply_markup':{'inline_keyboard':reply.keyboard if isinstance(reply,reminders.ReminderMessage) else []}})
+                                  'reply_markup':{'inline_keyboard':reply.keyboard if isinstance(reply,(reminders.ReminderMessage,invoice_pay.PaymentMessage)) else []}})
     except Exception:
         # Commit may already have succeeded: never create another transaction.
         try:_say_finance_aware(tg,chat_id,reply,message_thread_id=msg.get('message_thread_id'))
@@ -288,7 +292,7 @@ def process_update(update:dict,tg:Telegram,engine:Engine,s:Settings,terminal:Ter
                    db:Store|None=None,trusted_routers:dict|None=None,bot_user_id:int=0,
                    business_bridge:BusinessBridge|None=None):
     if 'callback_query' in update:
-        _finance_callback(update,tg,engine,s,db,bot_user_id)
+        _finance_callback(update,tg,engine,s,db,bot_user_id,business_bridge)
         return
     msg=update.get('message') or {}
     if not msg:return

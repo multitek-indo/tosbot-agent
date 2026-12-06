@@ -14,6 +14,7 @@ import httpx
 from .finance_confirmation import is_finance_control
 from .daily_briefing import is_briefing_request
 from .reminder_manager import is_reminder_request
+from .invoice_payment import domain as invoice_payment_domain
 
 LOG = logging.getLogger(__name__)
 
@@ -37,6 +38,13 @@ class BusinessBridge:
             raise ConnectionError('Dashboard bridge is not configured')
         response=self.http.get(self.base+'/api/bridge/'+path,params=params or {},
                                headers={'X-Tosbot-Bridge-Key':self.token})
+        response.raise_for_status()
+        return response.json()
+
+    def post(self,path,data):
+        if len(self.token)<32:raise ConnectionError('Dashboard bridge is not configured')
+        if path not in ('payment-drafts','payment-drafts/action'):raise ValueError('Unsupported bridge write')
+        response=self.http.post(self.base+'/api/bridge/'+path,json=data,headers={'X-Tosbot-Bridge-Key':self.token})
         response.raise_for_status()
         return response.json()
 
@@ -88,7 +96,7 @@ class BusinessBridge:
     def answer(self,text,*,ai_finance=True):
         text=(text or '').strip()
         low=text.casefold()
-        if not text or is_finance_control(text) or is_briefing_request(text) or is_reminder_request(text):return None
+        if not text or is_finance_control(text) or is_briefing_request(text) or is_reminder_request(text) or invoice_payment_domain(text):return None
         if re.search(r'\b(?:piutang|tagihan|jatuh tempo|pelunasan|pembayaran invoice|invoice.*(?:lunas|dibayar|bayar))\b',low):return None
         # Ignore writes, administrative commands, and normal document creation.
         if re.match(r'(?i)^\s*(?:/sh|/sudo|/auth|sudo|apt|bash|sh|systemctl|rm|dd|chmod|chown|reboot|shutdown|buat(?:kan)?|tambah|catat|ubah|edit|hapus|restart)\b',text):
