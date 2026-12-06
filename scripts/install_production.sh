@@ -46,10 +46,13 @@ for p in model.onnx tokenizer.json config.json; do
 done
 install -m 0644 "$MANIFEST" /opt/tosbot-semantic/models/multilingual-e5-small/SHA256SUMS
 (cd /opt/tosbot-semantic/models/multilingual-e5-small; sha256sum --strict -c SHA256SUMS)
-python3 -m venv /opt/tosbot-semantic/venv
-/opt/tosbot-semantic/venv/bin/python -m pip install -r semantic/requirements.lock
+(
+  umask 022
+  python3 -m venv /opt/tosbot-semantic/venv
+  /opt/tosbot-semantic/venv/bin/python -m pip install -r semantic/requirements.lock
+)
 /opt/tosbot-semantic/venv/bin/python -m pip check
-/opt/tosbot-semantic/venv/bin/python -c 'import numpy, onnxruntime, tokenizers'
+runuser -u tosbot-ai -- /opt/tosbot-semantic/venv/bin/python -c 'import numpy, onnxruntime, tokenizers'
 fi
 install -d -o tosbot-ai -g tosbot-ai -m 0700 /var/lib/tosbot-ai/intelligence /var/lib/tosbot-ai/semantic /var/lib/tosbot-ai/intelligence-library
 if [[ ! -e /etc/tosbot-ai/intelligence.json ]]; then
@@ -65,6 +68,8 @@ fi
 systemctl daemon-reload
 bash dashboard/install.sh
 /opt/tosbot-dashboard/venv/bin/python -m pip check
+curl -fsS --retry 12 --retry-connrefused --retry-delay 1 http://127.0.0.1:8765/healthz
+echo
 echo 'Core installed. Configure /etc/tosbot-ai/tosbot.env, dashboard account, then run /opt/tosbot-dashboard/scripts/connect_telegram.sh.'
 if $CORE_ONLY; then
   echo 'Core-only: semantic model and knowledge timers not installed. Local private memory remains available; do not run enable_knowledge.sh.'

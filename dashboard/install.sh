@@ -29,8 +29,12 @@ install -o root -g root -m 0755 "$SRC/scripts/set_password.py" /opt/tosbot-dashb
 install -o root -g root -m 0755 "$SRC/scripts/sync_tosbot.py" /opt/tosbot-dashboard/scripts/sync_tosbot.py
 install -o root -g root -m 0755 "$SRC/scripts/connect_telegram.sh" /opt/tosbot-dashboard/scripts/connect_telegram.sh
 chown -R root:root /opt/tosbot-dashboard/app /opt/tosbot-dashboard/vendor /opt/tosbot-dashboard/scripts
-python3 -m venv /opt/tosbot-dashboard/venv
-/opt/tosbot-dashboard/venv/bin/pip install --disable-pip-version-check -r "$SRC/requirements.txt"
+(
+  umask 022
+  python3 -m venv /opt/tosbot-dashboard/venv
+  /opt/tosbot-dashboard/venv/bin/python -m pip install --disable-pip-version-check -r "$SRC/requirements.txt"
+)
+runuser -u tosbot-dashboard -- /opt/tosbot-dashboard/venv/bin/python -c 'import fastapi, uvicorn, openpyxl; from PIL import Image; from reportlab.pdfgen import canvas'
 if [[ ! -e /etc/tosbot-dashboard/dashboard.env ]]; then
   cat > /etc/tosbot-dashboard/dashboard.env <<'ENV'
 DASHBOARD_DATA_DIR=/var/lib/tosbot-dashboard

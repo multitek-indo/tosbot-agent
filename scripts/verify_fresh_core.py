@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """CI smoke test for a blank, core-only systemd VM; not for production."""
-import hashlib,http.client,json,os,sqlite3,subprocess
+import hashlib,http.client,json,os,sqlite3,subprocess,time
 from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -45,7 +45,13 @@ def main():
     cfg=dict(x.split('=',1) for x in Path('/etc/tosbot-dashboard/dashboard.env').read_text().splitlines() if '=' in x and not x.startswith('#'))
     token=cfg['DASHBOARD_BRIDGE_TOKEN']
     assert len(token)>=32
-    assert json.loads(request('/healthz'))['version']=='0.4.0-rc.1'
+    for i in range(30):
+        try:
+            health=json.loads(request('/healthz'));break
+        except (OSError,AssertionError,http.client.HTTPException):
+            if i==29:raise
+            time.sleep(1)
+    assert health['version']=='0.4.0-rc.1'
     request('/api/bridge/documents',status=401)
     assert json.loads(request('/api/bridge/documents',token))['count']==0
     assert json.loads(request('/api/bridge/receivables',token))['outstanding']==0

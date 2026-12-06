@@ -27,3 +27,5 @@ CI includes Python 3.12/3.14 regression, public-source heuristic and actual core
 - R10: fresh-only guard, core/full mode, runtime version and cache-busting, generic fresh company defaults and fresh core acceptance job.
 
 Known limits: no arbitrary reminder schedules or split invoice payments, no full Groq benchmark under rate limit, no permanent deletion from original Telegram history. The action-evidence gate does not verify every conversion of expressed times. Source is canonical integration, not a byte-for-byte clone of the customized production VPS.
+
+Publication: the CI job `publish-r10-rc1` is restricted to the explicitly named R10 merge on main, and requires all regression and fresh-core jobs to succeed. It creates a prerelease, not a stable/latest release; never moves an existing tag. Runtime libraries are installed with a scoped 022 umask so service users can import them; surrounding private state/config permissions are retained.
