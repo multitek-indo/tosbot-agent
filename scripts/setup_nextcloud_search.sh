@@ -18,9 +18,9 @@ if not root.is_dir() or root.is_symlink():raise SystemExit('Invalid configuratio
 if any(p.exists() or p.is_symlink() for p in (cfg,pw)):
     raise SystemExit('Configuration already exists. Edit existing files privately; no overwrite.')
 # /dev/tty is necessary because stdin is occupied by this Python script.
-with open('/dev/tty','r+',encoding='utf-8') as tty:
+with open('/dev/tty','r',encoding='utf-8') as inp, open('/dev/tty','w',encoding='utf-8') as tty:
     def ask(label):
-        tty.write(label);tty.flush();return tty.readline().strip()
+        tty.write(label);tty.flush();return inp.readline().strip()
     base=ask('Nextcloud HTTPS URL (origin only): ').rstrip('/')
     user=ask('Dedicated Nextcloud username: ')
     folder=ask('Folder scope (empty = all accessible files): ').strip('/')
