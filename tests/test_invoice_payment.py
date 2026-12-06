@@ -26,3 +26,14 @@ def test_payment_buttons_and_scope():
     click(99,-10099)
     assert b.post.call_args.args[1]['chat_id']==-10099
     assert b.post.call_args.args[1]['actor_id']==99
+
+
+def test_ambiguous_callback_does_not_remove_save_button():
+    import httpx
+    b=Mock();b.token='x'*48;b.post.side_effect=httpx.ReadTimeout('fixture')
+    s=SimpleNamespace(owner_id=55,tz=ZoneInfo('Asia/Jakarta'))
+    e=SimpleNamespace(s=s,db=Mock());tg=Mock()
+    cb='pay:'+'a'*24+':2:save'
+    process_update({'callback_query':{'id':'cb','from':{'id':55},'data':cb,'message':{'message_id':1,'chat':{'id':55,'type':'private'},'from':{'id':777,'is_bot':True}}}},tg,e,s,db=e.db,bot_user_id=777,business_bridge=b)
+    assert not any(c.args[0]=='editMessageText' for c in tg.call.call_args_list)
+    assert 'belum dapat dipastikan' in tg.say.call_args.args[1]

@@ -116,6 +116,13 @@ def _finance_callback(update,tg,engine,s,db=None,bot_user_id=0,business_bridge=N
     except Exception:
         log.warning('finance callback failed')
         ack('Belum dapat diproses. Coba lagi.');return
+    if payment and not isinstance(reply,invoice_pay.PaymentMessage):
+        # Keep the existing buttons when the request fails or the result is
+        # ambiguous; the same Save action remains safe to retry.
+        ack('Pembayaran belum terkonfirmasi. Lihat pesan.')
+        try:tg.say(chat_id,str(reply),message_thread_id=msg.get('message_thread_id'))
+        except Exception:log.warning('payment error delivery failed')
+        return
     ack('Diproses. Lihat hasil pengingat.' if reminder else 'Diproses. Lihat hasil transaksi.')
     try:
         tg.call('editMessageText',{'chat_id':chat_id,'message_id':msg['message_id'],'text':reply,

@@ -6,7 +6,7 @@
     ],
     [
       "        if text.casefold() in reminders.LIST:return self._reminder_list(),None",
-      "        if text.casefold() in reminders.LIST:return self._reminder_list(),None\n        if invoice_pay.domain(text) and not reminders.is_reminder_request(text):\n            # Interpret payment-related language without exposing an active document draft.\n            try:plan=self.ai.understand(text,[],None)\n            except RuntimeError:return 'AI belum dapat membaca permintaan pembayaran. Coba lagi.',None\n            action=plan.get('action');data=plan.get('data') or {}\n            if action=='invoice_payment_prepare':\n                if re.search(r'(?i)\\b(?:jangan|tidak usah|tidak perlu|belum mau)\\s+(?:tolong\\s+)?(?:catat|simpan|bayar|lunasi)',text):\n                    return 'Tidak ada pembayaran yang dibuat.',None\n                return invoice_pay.prepare(self,data),None\n            if action=='receivables_report':\n                if self.business_bridge is None or not self.business_bridge.token:return 'Integrasi Dashboard belum aktif.',None\n                return self.business_bridge.receivables(data),None\n            if action=='clarify':return str(data.get('question') or plan.get('reply') or 'Sebutkan invoice, nominal, dan tanggal pembayaran.'),None\n            return 'Apakah Anda ingin mencatat pembayaran invoice atau melihat status piutang? Tidak ada uang yang dicatat.',None"
+      "        if text.casefold() in reminders.LIST:return self._reminder_list(),None\n        if invoice_pay.domain(text) and not reminders.is_reminder_request(text):\n            # Interpret payment-related language without exposing an active document draft.\n            try:plan=self.ai.understand(text,[],None)\n            except RuntimeError:return 'AI belum dapat membaca permintaan pembayaran. Coba lagi.',None\n            action=plan.get('action');data=plan.get('data') or {}\n            if action=='invoice_payment_prepare':\n                if re.search(r'(?i)\\b(?:jangan|tidak usah|tidak perlu|belum mau)\\s+(?:tolong\\s+)?(?:catat|simpan|bayar|lunasi)',text):\n                    return 'Tidak ada pembayaran yang dibuat.',None\n                return invoice_pay.prepare(self,data),None\n            if action=='receivables_report':\n                if self.business_bridge is None or not self.business_bridge.token:return 'Integrasi Dashboard belum aktif.',None\n                return self.business_bridge.receivables(data),None\n            if action=='clarify':return str(data.get('question') or plan.get('ambiguity') or plan.get('reply') or 'Sebutkan invoice, nominal, dan tanggal pembayaran.'),None\n            return 'Apakah Anda ingin mencatat pembayaran invoice atau melihat status piutang? Tidak ada uang yang dicatat.',None"
     ]
   ],
   "brain.py": [
@@ -65,6 +65,10 @@
     [
       "        _finance_callback(update,tg,engine,s,db,bot_user_id)",
       "        _finance_callback(update,tg,engine,s,db,bot_user_id,business_bridge)"
+    ],
+    [
+      "    ack('Diproses. Lihat hasil pengingat.' if reminder else 'Diproses. Lihat hasil transaksi.')",
+      "    if payment and not isinstance(reply,invoice_pay.PaymentMessage):\n        # Keep the existing buttons when the request fails or the result is\n        # ambiguous; the same Save action remains safe to retry.\n        ack('Pembayaran belum terkonfirmasi. Lihat pesan.')\n        try:tg.say(chat_id,str(reply),message_thread_id=msg.get('message_thread_id'))\n        except Exception:log.warning('payment error delivery failed')\n        return\n    ack('Diproses. Lihat hasil pengingat.' if reminder else 'Diproses. Lihat hasil transaksi.')"
     ]
   ],
   "ai.py": [

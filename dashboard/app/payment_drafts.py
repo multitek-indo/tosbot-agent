@@ -75,6 +75,8 @@ def cash_candidates(con,p,snapshot):
             if r['amount']==p['amount'] and (r['source'],r['id']) not in linked]
 
 def render(token,rev,state,p):
+    if state=='saved':return message(p['result'])
+    if state=='cancelled':return message('Rancangan pembayaran dibatalkan. Tidak ada perubahan kas atau piutang.')
     cancel=[button('Batal',token,rev,'cancel')]
     if state=='invoice':
         lines=['Pilih invoice untuk pembayaran '+money(p['amount'])+' · '+p['date']]
@@ -102,15 +104,17 @@ def render(token,rev,state,p):
         mode=('Hubungkan pemasukan '+r['source']+' — '+str(r['note'])[:120]+' (tidak menambah kas)') if r else 'Catat pemasukan baru (menambah kas)'
         return message('Rancangan pembayaran — BELUM disimpan\n\n'+head+'\n'+mode+'\nCatatan: '+(p['note'] or '—'),
                        [[button('✅ Simpan pembayaran',token,rev,'save'),button('❌ Batal',token,rev,'cancel')]])
-    if state=='saved':return message(p['result'])
-    return message('Rancangan pembayaran dibatalkan. Tidak ada perubahan kas atau piutang.')
+    raise HTTPException(409,'Tahap pembayaran tidak valid.')
 
 def prepare(con,docs,snapshot,data):
     today=datetime.now(ar.TZ).date().isoformat()
     if ar.day(data.date)>today:raise HTTPException(400,'Tanggal pembayaran tidak boleh di masa depan.')
     now=int(time.time())
     old=con.execute("SELECT * FROM telegram_payment_drafts WHERE chat_id=? AND expires>? AND state IN ('invoice','cash','confirm') ORDER BY created_at DESC LIMIT 1",(data.chat_id,now)).fetchone()
-    if old:return render(old['token'],old['revision'],old['state'],json.loads(old['payload']))
+    if old:
+        result=render(old['token'],old['revision'],old['state'],json.loads(old['payload']))
+        result['text']='Masih ada rancangan pembayaran aktif. Selesaikan atau batalkan dahulu.\n\n'+result['text']
+        return result
     if not fresh(snapshot):raise HTTPException(409,'Snapshot Telegram belum terbaru. Coba lagi setelah sinkronisasi.')
     rows=candidates(con,docs,snapshot,data)
     if not rows:raise HTTPException(409,'Tidak ada invoice aktif terverifikasi dengan sisa yang mencukupi. Periksa nomor, saldo, atau status di Dashboard.')

@@ -544,7 +544,7 @@ class Engine:
             if action=='receivables_report':
                 if self.business_bridge is None or not self.business_bridge.token:return 'Integrasi Dashboard belum aktif.',None
                 return self.business_bridge.receivables(data),None
-            if action=='clarify':return str(data.get('question') or plan.get('reply') or 'Sebutkan invoice, nominal, dan tanggal pembayaran.'),None
+            if action=='clarify':return str(data.get('question') or plan.get('ambiguity') or plan.get('reply') or 'Sebutkan invoice, nominal, dan tanggal pembayaran.'),None
             return 'Apakah Anda ingin mencatat pembayaran invoice atau melihat status piutang? Tidak ada uang yang dicatat.',None
         if text.casefold() in READ:
             return read_briefing(self.db,self.s.owner_id,self.business_bridge,datetime.now(self.s.tz)),None
