@@ -37,6 +37,11 @@ jobs:
         run: sudo bash /opt/tosbot-dashboard/scripts/connect_telegram.sh --configure-only
       - name: Verify fresh core runtime
         run: sudo env GITHUB_ACTIONS=true python3 scripts/verify_fresh_core.py
+      - name: Runtime diagnostics on failed synthetic VM
+        if: failure()
+        run: |
+          sudo systemctl status tosbot-dashboard tosbot-dashboard-sync.service --no-pager || true
+          sudo journalctl -u tosbot-dashboard -u tosbot-dashboard-sync.service -n 80 --no-pager || true
       - name: Existing install must be rejected
         run: |
           if sudo bash scripts/install_production.sh --core-only; then

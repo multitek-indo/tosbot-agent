@@ -39,9 +39,24 @@ def main():
     for unit in ('tosbot-ai.service','tosbot-dashboard.service','tosbot-dashboard-sync.service','tosbot-dashboard-sync.timer'):
         subprocess.run(['systemd-analyze','verify','/etc/systemd/system/'+unit],check=True)
     # Empty DB creation as the runtime user, no Telegram credentials or network.
-    subprocess.run(['runuser','-u','tosbot-ai','--','env','PYTHONPATH=/opt/tosbot-ai/src','/opt/tosbot-ai/venv/bin/python','-c',
-        'from pathlib import Path; from tosbot_ai.storage import Store; from tosbot_ai import __version__; from tosbot_ai import bot,brain,reminder_manager,invoice_payment,ai; assert __version__=="1.14.0-rc.1"; s=Store(Path("/var/lib/tosbot-ai/tosbot.sqlite3")); s.db.close()'],check=True)
-    subprocess.run(['systemctl','start','tosbot-dashboard-sync.service'],check=True)
+    # Keep the SQLite connection open while syncing, as the running Agent
+    # does. Closing the final WAL connection removes its WAL/SHM sidecars;
+    # the read-only snapshot service cannot recreate them in its sandbox.
+    # This fixture never contacts Telegram or providers.
+    proc=subprocess.Popen(['runuser','-u','tosbot-ai','--','env','PYTHONPATH=/opt/tosbot-ai/src','/opt/tosbot-ai/venv/bin/python','-c',
+        'from pathlib import Path; from tosbot_ai.storage import Store; from tosbot_ai import __version__; from tosbot_ai import bot,brain,reminder_manager,invoice_payment,ai; assert __version__=="1.14.0-rc.1"; s=Store(Path("/var/lib/tosbot-ai/tosbot.sqlite3")); print("READY",flush=True); import sys; sys.stdin.read(); s.db.close()'],
+        stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True)
+    try:
+        assert proc.stdout.readline().strip()=='READY','Agent DB fixture startup failed'
+        assert Path('/var/lib/tosbot-ai/tosbot.sqlite3-wal').is_file()
+        assert Path('/var/lib/tosbot-ai/tosbot.sqlite3-shm').is_file()
+        subprocess.run(['systemctl','start','tosbot-dashboard-sync.service'],check=True)
+    finally:
+        proc.stdin.close()
+        try:proc.wait(timeout=15)
+        except subprocess.TimeoutExpired:
+            proc.kill();proc.wait()
+        proc.stdout.close()
     cfg=dict(x.split('=',1) for x in Path('/etc/tosbot-dashboard/dashboard.env').read_text().splitlines() if '=' in x and not x.startswith('#'))
     token=cfg['DASHBOARD_BRIDGE_TOKEN']
     assert len(token)>=32
