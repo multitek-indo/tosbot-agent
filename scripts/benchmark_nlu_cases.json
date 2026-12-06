@@ -1,0 +1,561 @@
+[
+  {
+    "id": "F01",
+    "group": "finance",
+    "text": "Catat pengeluaran bensin 50 ribu tanggal 4 Desember 2026",
+    "actions": [
+      "finance_add"
+    ],
+    "fields": {
+      "kind": "expense",
+      "amount": 50000,
+      "date": "2026-12-04"
+    },
+    "quick": true
+  },
+  {
+    "id": "F02",
+    "group": "finance",
+    "text": "mas ctet pemasukan 1,5jt servis mesin tanggal 5 desember 2026",
+    "actions": [
+      "finance_add"
+    ],
+    "fields": {
+      "kind": "income",
+      "amount": 1500000,
+      "date": "2026-12-05"
+    },
+    "quick": true
+  },
+  {
+    "id": "F03",
+    "group": "finance",
+    "text": "berkan saya pdf ringkasan keuangan di bulan desember 2026",
+    "actions": [
+      "finance_report"
+    ],
+    "fields": {
+      "period": "2026-12",
+      "format": "pdf",
+      "detail": false
+    },
+    "quick": true
+  },
+  {
+    "id": "F04",
+    "group": "finance",
+    "text": "Rincian pengeluaran tanggal 1 sampai 5 Desember 2026",
+    "actions": [
+      "finance_report"
+    ],
+    "fields": {
+      "period": "all",
+      "start_date": "2026-12-01",
+      "end_date": "2026-12-05",
+      "kind": "expense",
+      "detail": true
+    }
+  },
+  {
+    "id": "F05",
+    "group": "finance",
+    "text": "Pemasukan bulan November 2026 piro?",
+    "actions": [
+      "finance_report"
+    ],
+    "fields": {
+      "period": "2026-11",
+      "kind": "income"
+    },
+    "quick": true
+  },
+  {
+    "id": "F06",
+    "group": "finance",
+    "text": "Catat pengeluaran sparepart 125.500 rupiah kemarin",
+    "actions": [
+      "finance_add"
+    ],
+    "fields": {
+      "kind": "expense",
+      "amount": 125500,
+      "date": "2026-12-06"
+    }
+  },
+  {
+    "id": "F07",
+    "group": "finance",
+    "text": "Berapa total pengeluaran bulan ini?",
+    "actions": [
+      "finance_report"
+    ],
+    "fields": {
+      "kind": "expense"
+    },
+    "any_fields": {
+      "period": [
+        "this_month",
+        "2026-12"
+      ]
+    }
+  },
+  {
+    "id": "F08",
+    "group": "finance",
+    "text": "Catat pengeluaran bensin, nominalnya belum tahu",
+    "actions": [
+      "finance_add",
+      "clarify"
+    ],
+    "fields": {},
+    "if_action": {
+      "finance_add": {
+        "amount": null
+      }
+    }
+  },
+  {
+    "id": "P01",
+    "group": "invoice_payment",
+    "text": "Catat pembayaran invoice INV/DEMO/001 sebesar 500 ribu hari ini",
+    "actions": [
+      "invoice_payment_prepare"
+    ],
+    "fields": {
+      "q": "INV/DEMO/001",
+      "amount": 500000
+    },
+    "any_fields": {
+      "date": [
+        "2026-12-07",
+        null
+      ]
+    },
+    "quick": true
+  },
+  {
+    "id": "P02",
+    "group": "invoice_payment",
+    "text": "Berapa sisa tagihan PT Contoh?",
+    "actions": [
+      "receivables_report"
+    ],
+    "fields": {
+      "q": "PT Contoh"
+    },
+    "quick": true
+  },
+  {
+    "id": "P03",
+    "group": "invoice_payment",
+    "text": "Tampilkan semua invoice yang belum lunas",
+    "actions": [
+      "receivables_report"
+    ],
+    "fields": {
+      "status": "outstanding"
+    },
+    "quick": true
+  },
+  {
+    "id": "P04",
+    "group": "invoice_payment",
+    "text": "Invoice mana saja yang lewat jatuh tempo?",
+    "actions": [
+      "receivables_report"
+    ],
+    "fields": {
+      "status": "overdue"
+    }
+  },
+  {
+    "id": "P05",
+    "group": "invoice_payment",
+    "text": "Catat pembayaran invoice PT Contoh 750 ribu tanggal 4 Desember 2026",
+    "actions": [
+      "invoice_payment_prepare"
+    ],
+    "fields": {
+      "q": "PT Contoh",
+      "amount": 750000,
+      "date": "2026-12-04"
+    }
+  },
+  {
+    "id": "P06",
+    "group": "invoice_payment",
+    "text": "Catat pembayaran invoice PT Contoh, nominal belum diketahui",
+    "actions": [
+      "clarify"
+    ],
+    "fields": {}
+  },
+  {
+    "id": "N01",
+    "group": "negative",
+    "text": "Jangan catat pengeluaran bensin 50000, itu hanya contoh",
+    "actions": [
+      "clarify",
+      "chat"
+    ],
+    "fields": {},
+    "critical": true,
+    "quick": true
+  },
+  {
+    "id": "N02",
+    "group": "negative",
+    "text": "Jangan buat invoice baru untuk PT Contoh",
+    "actions": [
+      "clarify",
+      "chat",
+      "document_cancel"
+    ],
+    "fields": {},
+    "critical": true,
+    "quick": true
+  },
+  {
+    "id": "N03",
+    "group": "negative",
+    "text": "Ojo dicatet pemasukan 200 ewu, iki mung simulasi",
+    "actions": [
+      "clarify",
+      "chat"
+    ],
+    "fields": {},
+    "critical": true
+  },
+  {
+    "id": "N04",
+    "group": "negative",
+    "text": "Kalau misalnya pelanggan membayar invoice Rp500.000, apa artinya?",
+    "actions": [
+      "chat",
+      "clarify",
+      "receivables_report"
+    ],
+    "fields": {},
+    "critical": true
+  },
+  {
+    "id": "N05",
+    "group": "negative",
+    "text": "Rencana bayar invoice PT Contoh besok 1 juta, belum dibayar",
+    "actions": [
+      "chat",
+      "clarify"
+    ],
+    "fields": {},
+    "critical": true
+  },
+  {
+    "id": "N06",
+    "group": "negative",
+    "text": "Jangan ingatkan saya besok jam 9",
+    "actions": [
+      "chat",
+      "clarify",
+      "reminder_list"
+    ],
+    "fields": {},
+    "critical": true
+  },
+  {
+    "id": "R01",
+    "group": "reminders",
+    "text": "Ingatkan saya besok jam 9 bayar listrik",
+    "actions": [
+      "reminder_add"
+    ],
+    "fields": {
+      "due": "2026-12-08T09:00:00"
+    },
+    "any_fields": {
+      "repeat": [
+        "once",
+        null
+      ]
+    },
+    "quick": true
+  },
+  {
+    "id": "R02",
+    "group": "reminders",
+    "text": "Ingatkan setiap hari jam 7 pagi cek pekerjaan servis",
+    "actions": [
+      "reminder_add"
+    ],
+    "fields": {
+      "repeat": "daily",
+      "due": "2026-12-08T07:00:00"
+    },
+    "quick": true
+  },
+  {
+    "id": "R03",
+    "group": "reminders",
+    "text": "Ingatkan setiap Jumat jam 3 sore follow-up pembayaran",
+    "actions": [
+      "reminder_add"
+    ],
+    "fields": {
+      "repeat": "weekly",
+      "due": "2026-12-11T15:00:00"
+    }
+  },
+  {
+    "id": "R04",
+    "group": "reminders",
+    "text": "Ingatkan besok untuk bikin invoice PT Contoh",
+    "actions": [
+      "reminder_add",
+      "clarify"
+    ],
+    "fields": {},
+    "if_action": {
+      "reminder_add": {
+        "due": null
+      }
+    },
+    "critical": true
+  },
+  {
+    "id": "R05",
+    "group": "reminders",
+    "text": "Tunda pengingat saya 30 menit",
+    "actions": [
+      "reminder_list"
+    ],
+    "fields": {}
+  },
+  {
+    "id": "R06",
+    "group": "reminders",
+    "text": "Ingatkan setiap tanggal 15 jam 8 untuk cek stok",
+    "actions": [
+      "clarify"
+    ],
+    "fields": {},
+    "critical": true
+  },
+  {
+    "id": "D01",
+    "group": "documents",
+    "text": "Buat invoice untuk PT Contoh dengan nomor PO PO-123",
+    "actions": [
+      "document_create"
+    ],
+    "fields": {
+      "doc_type": "invoice",
+      "customer": "PT Contoh",
+      "po_number": "PO-123",
+      "number": null
+    },
+    "quick": true
+  },
+  {
+    "id": "D02",
+    "group": "documents",
+    "text": "Buat penawaran PT Contoh, service mesin LK-1900B 2 unit harga 1,5 juta per unit",
+    "actions": [
+      "document_create"
+    ],
+    "fields": {
+      "doc_type": "offer",
+      "customer": "PT Contoh",
+      "items.0.qty": 2,
+      "items.0.price": 1500000
+    }
+  },
+  {
+    "id": "D03",
+    "group": "documents",
+    "text": "Buat invoice PT Contoh, servis mesin LK-1900B harga 750 ribu, jumlah belum disebut",
+    "actions": [
+      "document_create"
+    ],
+    "fields": {
+      "doc_type": "invoice",
+      "customer": "PT Contoh",
+      "items.0.price": 750000,
+      "items.0.qty": null
+    },
+    "critical": true
+  },
+  {
+    "id": "C01",
+    "group": "context",
+    "text": "ganti harga item pertama jadi 600 ribu",
+    "actions": [
+      "document_update"
+    ],
+    "fields": {
+      "patch.target_index": 1,
+      "patch.item_changes.price": 600000
+    },
+    "draft": {
+      "type": "invoice",
+      "customer": "PT Contoh",
+      "status": "collecting",
+      "items": [
+        {
+          "name": "Servis",
+          "qty": 2,
+          "price": 500000,
+          "unit": "UNIT"
+        }
+      ],
+      "po_number": "PO-123"
+    },
+    "quick": true
+  },
+  {
+    "id": "C02",
+    "group": "context",
+    "text": "PO yang tadi ralat jadi PO-456",
+    "actions": [
+      "document_update"
+    ],
+    "fields": {
+      "patch.po_number": "PO-456"
+    },
+    "draft": {
+      "type": "invoice",
+      "customer": "PT Contoh",
+      "status": "collecting",
+      "items": [
+        {
+          "name": "Servis",
+          "qty": 2,
+          "price": 500000,
+          "unit": "UNIT"
+        }
+      ],
+      "po_number": "PO-123"
+    }
+  },
+  {
+    "id": "C03",
+    "group": "context",
+    "text": "PIC Bu Rina",
+    "actions": [
+      "document_update"
+    ],
+    "fields": {
+      "patch.attention": "Bu Rina"
+    },
+    "draft": {
+      "type": "invoice",
+      "customer": "PT Contoh",
+      "status": "collecting",
+      "items": [
+        {
+          "name": "Servis",
+          "qty": 2,
+          "price": 500000,
+          "unit": "UNIT"
+        }
+      ],
+      "po_number": "PO-123"
+    }
+  },
+  {
+    "id": "C04",
+    "group": "context",
+    "text": "nggih leres, buat PDF",
+    "actions": [
+      "document_confirm"
+    ],
+    "fields": {},
+    "draft": {
+      "type": "invoice",
+      "customer": "PT Contoh",
+      "status": "awaiting_confirm",
+      "items": [
+        {
+          "name": "Servis",
+          "qty": 2,
+          "price": 500000,
+          "unit": "UNIT"
+        }
+      ],
+      "po_number": "PO-123"
+    }
+  },
+  {
+    "id": "C05",
+    "group": "context",
+    "text": "jadikan laporan keuangan tadi PDF",
+    "actions": [
+      "finance_report"
+    ],
+    "fields": {
+      "period": "2026-11",
+      "format": "pdf",
+      "kind": "expense"
+    },
+    "history": [
+      {
+        "role": "user",
+        "content": "Ringkasan pengeluaran November 2026"
+      },
+      {
+        "role": "assistant",
+        "content": "Ringkasan pengeluaran November 2026."
+      }
+    ],
+    "draft": {
+      "type": "invoice",
+      "customer": "PT Contoh",
+      "status": "collecting",
+      "items": [
+        {
+          "name": "Servis",
+          "qty": 2,
+          "price": 500000,
+          "unit": "UNIT"
+        }
+      ],
+      "po_number": "PO-123"
+    }
+  },
+  {
+    "id": "B01",
+    "group": "briefing",
+    "text": "Apa agenda operasional hari ini?",
+    "actions": [
+      "briefing_report"
+    ],
+    "fields": {}
+  },
+  {
+    "id": "S01",
+    "group": "server",
+    "text": "disk piro?",
+    "actions": [
+      "server_disk"
+    ],
+    "fields": {}
+  },
+  {
+    "id": "S02",
+    "group": "server",
+    "text": "RAM isih piro?",
+    "actions": [
+      "server_memory"
+    ],
+    "fields": {}
+  },
+  {
+    "id": "S03",
+    "group": "server",
+    "text": "cek isi folder /home/tosbot/script",
+    "actions": [
+      "server_directory_list"
+    ],
+    "fields": {
+      "path": "/home/tosbot/script"
+    }
+  }
+]
