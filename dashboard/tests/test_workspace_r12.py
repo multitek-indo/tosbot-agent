@@ -21,7 +21,7 @@ def test_workspace_logic(tmp_path):
     p.write_text("""const fs=require('fs'),vm=require('vm'),assert=require('assert');
 const ctx={document:{addEventListener(){}},window:{addEventListener(){}},console};
 vm.createContext(ctx);vm.runInContext(fs.readFileSync(process.argv[2],'utf8'),ctx);
-vm.runInContext(\`
+vm.runInContext(`
 const jobs=[
 {id:1,customer:'PT Contoh',machine:'JUKI 1900',technician:'IMAM',status:'proses',scheduled_date:'2026-12-04',estimate:10},
 {id:2,customer:'PT Contoh',machine:'Juki',technician:'imam',status:'selesai',scheduled_date:'2026-12-03',estimate:20},
@@ -49,7 +49,7 @@ const rs=reminderSpec(rem),r=getListState('testr',rs);
 if(ids(selectListRows(rem,{...r,state:'pending'},rs))!=='[2]')throw Error('reminder filter');
 if(!reminderDate(1796504400).includes('WIB'))throw Error('timezone label');
 if(!businessOverview({business:{offer_total:0,offer_count:0,outstanding:0,paid:0,overdue:0,tracked_count:0},snapshot:{available:true,age_seconds:0}}).includes('Piutang terverifikasi'))throw Error('overview regression');
-\`,ctx);
+`,ctx);
 """)
     r=subprocess.run(['node',str(p),str(ROOT/'app/static/app.js')],capture_output=True,text=True,timeout=15)
     assert r.returncode==0,r.stdout+r.stderr

@@ -49,10 +49,25 @@ jobs:
             exit 1
           fi
 
+  browser-workspace:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install playwright==1.56.0
+      - run: |
+          if ! command -v google-chrome >/dev/null; then
+            python -m playwright install --with-deps chromium
+          fi
+      - run: python scripts/test_workspace_browser_r12.py
+
   publish-r12-rc3:
     # One explicitly authorized release merge only; never on PRs or later ordinary pushes.
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'multitek-indo/tosbot-agent' && startsWith(github.event.head_commit.message, 'Merge R12 release candidate v1.14.0-rc.3')
-    needs: [test, fresh-core]
+    needs: [test, fresh-core, browser-workspace]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
