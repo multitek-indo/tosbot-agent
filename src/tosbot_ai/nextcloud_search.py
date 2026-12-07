@@ -33,6 +33,9 @@ class Config:
 
 def classify(text):
     t=text.strip()
+    if re.fullmatch(r'(?i)(?:cek|lihat|periksa)\s+status\s+nextcloud(?:\s+office)?[.!?]*',t):return 'status',''
+    if re.fullmatch(r'(?i)status\s+nextcloud(?:\s+office)?[.!?]*',t):return 'status',''
+    if t.casefold()=='/routecheck':return 'routecheck',''
     command=re.fullmatch(r'(?is)/(carifile|carifolder|nextcloudstatus)(?:@\w+)?(?:\s+(.*))?',t)
     if command:
         return {'carifile':'file','carifolder':'folder','nextcloudstatus':'status'}[command[1].lower()],(command[2] or '').strip()
@@ -227,6 +230,8 @@ def _respond(tg,chat_id,parsed,**kwargs):
     kind,q=parsed
     def say(body,**extra):tg.say(chat_id,body,**kwargs,**extra)
     try:
+        if kind=='routecheck':
+            say('TosBot R13 · Nextcloud router aktif · kanal '+('trusted group' if chat_id<0 else 'private owner')+'. Gunakan /nextcloudstatus untuk menguji koneksi.');return True
         c=load()
         if c is None:say('Pencarian Nextcloud belum diaktifkan. Hubungi engineer.');return True
         if kind=='status':

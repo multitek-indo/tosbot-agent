@@ -10,6 +10,7 @@ from .finance_reports import run_report, report_params, finance_pdf_followup, fr
 from .finance_confirmation import prepare_finance, handle_finance_control
 from .daily_briefing import READ, is_briefing_request, read_briefing
 from . import reminder_manager as reminders
+from . import conversation_control as dialogue
 from . import invoice_payment as invoice_pay
 from .config import Settings
 from .documents import currency,make_pdf,total,valid_item
@@ -49,6 +50,7 @@ class Engine:
         try:
             checkpoint_file = self.s.db_path.with_name('tosbot-conversation.sqlite3')
             self.flow = ConversationGraph(self.ai, self.s.owner_id, checkpoint_file)
+            self._select_context_thread()
             log.info('LangGraph conversation checkpoint enabled')
         except ImportError:
             log.warning('LangGraph not installed. Install requirements.txt; legacy memory remains active.')
@@ -64,6 +66,22 @@ class Engine:
 
     def _set_state(self, key, value):
         return self.db.set_kv(self._state_key(key), value)
+
+    def _select_context_thread(self):
+        epoch=self._get_state('context_epoch')
+        if self.flow and isinstance(epoch,str) and re.fullmatch(r'[0-9a-f]{32}',epoch):
+            self.flow.config={'configurable':{'thread_id':str(self.s.owner_id)+':'+epoch}}
+
+    def _reset_context(self):
+        # A new persistent checkpoint namespace prevents old LangGraph history
+        # from being reloaded after restart. Completed records are untouched.
+        self._set_state('context_epoch',uuid4().hex)
+        self._set_state(self._history_key(),[])
+        for key in ('pending_admin','pending_directory','pending_mkdir'):
+            self._set_state(key,None)
+        dialogue.clear(self)
+        self._rc5d_chat_history=[]
+        self._select_context_thread()
 
     def _history_key(self):
         return 'history'
@@ -360,12 +378,10 @@ class Engine:
         if raw in ('/ram','/memori'):return memory()
         if raw in ('/keuangan','/finance'):return self._finance_report({})
         if raw in ('/pengingat','/reminders'):return self._reminder_list()
-        if raw in ('/batal','/cancel'):
+        if dialogue.CANCEL.fullmatch(raw):
             self.db.delete_draft(self.s.owner_id)
-            self._set_state('pending_admin',None)
-            self._set_state('pending_directory',None)
-            self._set_state('pending_mkdir',None)
-            return 'Proses draft/konfirmasi admin dibatalkan.'
+            self._reset_context()
+            return 'Draft aktif dan konteks percakapan dibatalkan. Data yang sudah tersimpan tidak diubah. Tombol transaksi/pembayaran yang masih aktif harus dibatalkan melalui tombol Batal.'
         return None
 
     def _maybe_cd(self, text: str) -> str | None:
@@ -479,24 +495,18 @@ class Engine:
         if pending and low in ('/batal','batal','ora dadi','mboten dados'):
             self._set_state('pending_directory',None)
             return 'Pemeriksaan direktori dibatalkan.'
+        if pending and time.time()-pending.get('created_at',0)>300:
+            self._set_state('pending_directory',None)
+            pending=None
         if pending and low in CONFIRMATIONS:
             self._set_state('pending_directory',None)
             return self.directory_agent.run(pending['operation'],pending.get('path') or cwd)
         if pending:
-            selected=safe_path(low,cwd)
-            if selected:
-                self._set_state('pending_directory',None)
-                return self.directory_agent.run(pending['operation'],selected)
-        if not pending and low in CONFIRMATIONS:
-            old=self._history()[-8:]
-            if old and old[-1].get('role')=='assistant':
-                previous=str(old[-1].get('content') or '').lower()
-                if 'apakah' in previous and ('direktori' in previous or 'folder' in previous):
-                    prior=next((parse_directory_command(str(h.get('content') or ''),cwd)
-                                for h in reversed(old[:-1]) if h.get('role')=='user'
-                                and parse_directory_command(str(h.get('content') or ''),cwd)),None)
-                    op,path=prior if prior else ('list',cwd)
-                    return self.directory_agent.run(op,path or cwd)
+            # An arbitrary short word (halo, test, a customer name) is not a path.
+            explicit=low.startswith(('/','./')) or low in ('home','script','skrip','ai-agent','agent','tosbot','.')
+            selected=safe_path(low,cwd) if explicit else None
+            self._set_state('pending_directory',None)
+            if selected:return self.directory_agent.run(pending['operation'],selected)
         command=parse_directory_command(text,cwd)
         if command:
             operation,path=command
@@ -506,7 +516,7 @@ class Engine:
             if re.search(r'\b(?:/root|root|/etc|/var)\b',low) or '/home/' in low:
                 return ('⛔ Path di luar izin. Saya bisa melihat /home/tosbot '
                         'dan subfoldernya, bukan /root atau direktori sistem.')
-            self._set_state('pending_directory',{'operation':operation,'path':None})
+            self._set_state('pending_directory',{'operation':operation,'path':None,'created_at':int(time.time())})
             return 'Direktori mana yang ingin dilihat? Contoh: home, script, atau ai-agent.'
         return None
 
@@ -529,6 +539,14 @@ class Engine:
         text=text.strip()
         if not text:return 'Kirim pesan teks, ya.',None
         if len(text)>4000:return 'Pesan terlalu panjang (maksimal 4000 karakter).',None
+        if dialogue.CANCEL.fullmatch(text):return self._quick(text),None
+        if dialogue.GREETING.fullmatch(text):
+            self._reset_context()
+            return 'Halo! TosBot siap membantu. Mau mencari file Nextcloud, mengatur pengingat, atau pekerjaan lainnya?',None
+        if dialogue.SAVE.fullmatch(text):
+            return 'Jika pengingat sudah menampilkan “Pengingat tersimpan” atau “Jadwal diubah”, jadwal sudah aktif; tidak perlu simpan lagi. Untuk transaksi gunakan tombol Simpan, untuk PDF gunakan “sudah sesuai, buat PDF”.',None
+        local_reminder=dialogue.reminder_turn(self,text)
+        if local_reminder is not None:return local_reminder,None
         finance_control=handle_finance_control(self,text)
         if finance_control is not None:return finance_control,None
         if text.casefold() in reminders.LIST:return self._reminder_list(),None
@@ -579,18 +597,7 @@ class Engine:
             self.db.audit(self.s.owner_id,'server_ping',address or 'missing-address')
             self._remember(text,answer)
             return answer,None
-        # Upgrade old conversational follow-ups to actual read-only tools.
-        if text.lower().strip() in CONFIRMATIONS:
-            old=self._history()[-8:]
-            if old and old[-1].get('role')=='assistant':
-                previous=str(old[-1].get('content') or '').lower()
-                if 'apakah' in previous and 'ping' in previous:
-                    prior=next((parse_ping(str(h.get('content') or '')) for h in reversed(old[:-1])
-                                if h.get('role')=='user' and parse_ping(str(h.get('content') or ''))),None)
-                    if prior:
-                        answer=ping_private(*prior)
-                        self._remember(text,answer)
-                        return answer,None
+        # Historical text alone never authorizes another tool call.
         # File listing/counting is read-only and uses an actual backend tool.
         # Parse common instructions before the LLM, preventing repetitive questions.
         filesystem_reply=None if reminder_context else self._maybe_directory(text)
@@ -618,6 +625,8 @@ class Engine:
         if draft and low in ('batal dokumen','batalkan invoice','batalkan penawaran'):
             self.db.delete_draft(self.s.owner_id)
             return 'Draft dokumen dibatalkan.',None
+        if not draft and low in CONFIRMATIONS:
+            return 'Tidak ada konfirmasi aktif. Sebutkan permintaan yang ingin dilakukan.',None
         # An explicit 'buatkan penawaran ...' always starts a FRESH document.
         # Do not feed an old LangGraph checkpoint into that independent request.
         reuse = None if reminder_context else reuse_request(text)
@@ -668,7 +677,7 @@ class Engine:
         history=self._history()
         try:
             if reminder_context:
-                parsed=self.ai.understand(text,history,None)
+                parsed=self.ai.understand(text,[],None)
                 if parsed.get('action') not in ('reminder_add','reminder_list','clarify'):
                     return 'Apakah Anda ingin membuat atau mengelola pengingat? Tidak ada dokumen atau transaksi yang diubah.',None
                 if parsed.get('action')=='reminder_add' and re.search(r'(?i)\b(?:jangan|tidak usah|tidak perlu)\s+(?:tolong\s+)?ingatkan\b',text):
@@ -733,7 +742,7 @@ class Engine:
             path=safe_path(d.get('path'),self._get_state('current_dir') or HOME_ROOT)
             if path: answer=self.directory_agent.run(op,path)
             else:
-                self._set_state('pending_directory',{'operation':op,'path':None})
+                self._set_state('pending_directory',{'operation':op,'path':None,'created_at':int(time.time())})
                 answer='Direktori mana yang ingin dilihat? Anda bisa memilih home, script, atau ai-agent.'
         elif action=='server_ping':answer=ping_private(str(d.get('address') or d.get('ip') or ''), d.get('count',4))
         elif action=='server_directory_cd':
@@ -777,7 +786,9 @@ class Engine:
                         answer='Laporan terfilter/rincian/PDF membutuhkan integrasi Dashboard yang aktif.'
                     else:
                         answer=self._finance_report(d)
-        elif action=='reminder_add':answer=self._reminder_add(d)
+        elif action=='reminder_add':
+            try:answer=self._reminder_add(dialogue.exact_time(text,d,self.s.tz))
+            except (ValueError,OverflowError,TypeError):answer='Tanggal atau jam pengingat tidak jelas. Tidak ada pengingat baru.'
         elif action=='reminder_list':answer=self._reminder_list()
         elif action=='document_create':answer=self._create_draft(d)
         elif action=='document_update':answer=self._patch_draft(d.get('patch',{}))

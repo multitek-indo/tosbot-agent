@@ -22,10 +22,10 @@ jobs:
       - run: python scripts/check_public_release.py
       - run: python -m pip install pytest -r dashboard/requirements.txt
       - run: PYTHONPATH=src python -m unittest discover -s tests -v
-      - run: PYTHONPATH=src python -m pytest -q tests/test_business_bridge.py tests/test_finance_reports.py tests/test_production_master.py tests/test_finance_confirmation.py tests/test_receivables.py tests/test_daily_briefing.py tests/test_verify_production.py tests/test_reminder_manager.py tests/test_invoice_payment.py tests/test_benchmark_nlu.py tests/test_ai_r9.py tests/test_action_evidence_r9.py tests/test_nextcloud_search.py
+      - run: PYTHONPATH=src python -m pytest -q tests/test_business_bridge.py tests/test_finance_reports.py tests/test_production_master.py tests/test_finance_confirmation.py tests/test_receivables.py tests/test_daily_briefing.py tests/test_verify_production.py tests/test_reminder_manager.py tests/test_invoice_payment.py tests/test_benchmark_nlu.py tests/test_ai_r9.py tests/test_action_evidence_r9.py tests/test_nextcloud_search.py tests/test_dialogue_r13.py
       - run: python -m pytest -q dashboard/tests
       - run: node --check dashboard/app/static/app.js
-      - run: bash -n install.sh && bash -n dashboard/install.sh && bash -n dashboard/scripts/connect_telegram.sh && bash -n scripts/install_production.sh && bash -n scripts/enable_knowledge.sh && bash -n scripts/setup_nextcloud_search.sh && bash -n scripts/deploy_nextcloud_r11_vps.sh && bash -n scripts/deploy_nextcloud_group_r111_vps.sh && bash -n scripts/deploy_dashboard_r12_vps.sh
+      - run: bash -n install.sh && bash -n dashboard/install.sh && bash -n dashboard/scripts/connect_telegram.sh && bash -n scripts/install_production.sh && bash -n scripts/enable_knowledge.sh && bash -n scripts/setup_nextcloud_search.sh && bash -n scripts/deploy_nextcloud_r11_vps.sh && bash -n scripts/deploy_nextcloud_group_r111_vps.sh && bash -n scripts/deploy_dashboard_r12_vps.sh && bash -n scripts/deploy_conversation_r13_vps.sh
   fresh-core:
     runs-on: ubuntu-24.04
     timeout-minutes: 20

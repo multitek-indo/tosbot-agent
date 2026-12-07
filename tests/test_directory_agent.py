@@ -87,7 +87,7 @@ class AgentDirectoryTests(unittest.TestCase):
     def test_unspecified_and_followup(self):
         text,_=self.engine.handle('cek isi dir')
         self.assertIn('📁 script',text) # uses current directory, no repeated question
-        self.store.set_kv('pending_directory',{'operation':'list','path':None})
+        self.store.set_kv('pending_directory',{'operation':'list','path':None,'created_at':__import__('time').time()})
         reply,_=self.engine.handle('script')
         self.assertIn('📁 ai-agent',reply)
 
@@ -95,8 +95,11 @@ class AgentDirectoryTests(unittest.TestCase):
         self.store.set_kv('history',[
             {'role':'user','content':'ada berapa folder dalam folder script?'},
             {'role':'assistant','content':'Apakah Anda ingin saya menghitung jumlah folder di direktori /script?'}])
-        result,_=self.engine.handle('iya')
-        self.assertIn('Jumlah folder: 2',result)
+        with patch.object(self.engine.ai,'understand',return_value={'action':'clarify','data':{},'ambiguity':'Sebutkan permintaan baru.'}):
+            with patch.object(self.engine.directory_agent,'run') as run:
+                result,_=self.engine.handle('iya')
+                run.assert_not_called()
+        self.assertIn('Tidak ada konfirmasi aktif',result)
 
     def test_outside_denied(self):
         result,_=self.engine.handle('cek dir root')

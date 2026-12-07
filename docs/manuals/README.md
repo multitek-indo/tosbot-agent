@@ -16,3 +16,5 @@ Tambahan R10.1: [indikator Ringkasan bisnis dan panduan upgrade](../BUSINESS_OVE
 Tambahan R11: [Nextcloud File Search — penggunaan, konfigurasi dan troubleshooting](../NEXTCLOUD_FILE_SEARCH_R11.md).
 
 Tambahan R12: [Dashboard Workspace: filter, sortir, pagination dan navigasi](../DASHBOARD_WORKSPACE_R12.md).
+
+Tambahan R13: [Percakapan, pembatalan, pengingat dan Nextcloud](../CONVERSATION_ROUTING_R13.md).

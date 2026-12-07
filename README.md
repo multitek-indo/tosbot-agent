@@ -125,3 +125,7 @@ Pencarian metadata langsung melalui WebDAV SEARCH, terpisah dari Knowledge Base.
 ## R12 — Dashboard Workspace
 
 Pencarian, filter, pengurutan, pagination, tab dokumen, jadwal WIB, dan shortcut Ringkasan. [Panduan pengguna/engineer R12](docs/DASHBOARD_WORKSPACE_R12.md). Filter lokal untuk daftar lengkap servis/pelanggan/dokumen/pengingat; piutang dan keuangan memakai filter server. Tidak mengubah formula keuangan.
+
+## R13 — Context routing and reminder precision
+
+[Perbaikan konteks, pembatalan, Nextcloud dan pengingat](docs/CONVERSATION_ROUTING_R13.md). `/routecheck` memeriksa router aktual, bukan hasil tebakan AI. Pengingat dengan tanggal dan jam eksplisit memakai jadwal yang ditulis pengguna.

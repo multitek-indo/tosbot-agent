@@ -126,13 +126,13 @@ class AgentToolsTests(unittest.TestCase):
         self.assertIn('dibatasi',ping_private('8.8.8.8',4,runner=fake))
         self.assertEqual(len(fake.cmds),1)
 
-    def test_ping_old_yes_migrated(self):
+    def test_ping_old_yes_does_not_replay_tool(self):
         self.db.set_kv('history',[
             {'role':'user','content':'ping ke 192.168.0.1 sebanyak 4 kali'},
             {'role':'assistant','content':'Apakah Anda ingin saya melakukan ping 192.168.0.1 sebanyak 4 kali?'}])
         with patch('tosbot_ai.engine.ping_private',return_value='ping performed') as func:
             result,_=self.engine.handle('ya')
-        self.assertEqual(result,'ping performed')
-        func.assert_called_once_with('192.168.0.1',4)
+        self.assertIn('Tidak ada konfirmasi aktif',result)
+        func.assert_not_called()
 
 if __name__=='__main__': unittest.main()
