@@ -193,7 +193,8 @@ def dispatch(update,engine,text,s):
         if protected(original):return 'Pesan terindikasi sensitif; tidak diteruskan.',None
         if explicit_kind(original) and engine.db.get_draft(s.owner_id):return 'Simpan draft aktif dengan /parkdraft sebelum membuat draft baru melalui alur lama.',None
         return engine.handle(original)
-    if is_finance_control(text) or text.startswith('/') or DIRECT.search(text) or CONFIRM.fullmatch(text):return engine.handle(text)
+    from .conversation_control import short_control
+    if short_control(text) or is_finance_control(text) or text.startswith('/') or DIRECT.search(text) or CONFIRM.fullmatch(text):return engine.handle(text)
     if len(text)>3000:return 'Pesan terlalu panjang untuk AI Brain (maksimal 3000 karakter).',None
     if protected(text):return 'Pesan terindikasi sensitif; tidak diteruskan ke AI Brain. Gunakan alur lokal yang sesuai tanpa menuliskan kredensial.',None
 

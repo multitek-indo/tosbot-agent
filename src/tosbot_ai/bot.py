@@ -266,6 +266,7 @@ def _process_group(update:dict,tg:Telegram,s:Settings,group_assistant:GroupAssis
                     Engine(replace(s,owner_id=chat_id),db))
             terminal, engine=trusted_routers[chat_id]
             engine.business_bridge=business_bridge
+            engine._dialog_scope=(user['id'],msg.get('message_thread_id') or 0)
             doc=None
             if reply_only:
                 # A conversational Reply may continue draft/PDF workflows, but
@@ -351,6 +352,7 @@ def process_update(update:dict,tg:Telegram,engine:Engine,s:Settings,terminal:Ter
                 return
         if isinstance(engine,Engine):
             engine.business_bridge=business_bridge
+            engine._dialog_scope=(user_id,0)
         if isinstance(engine,Engine):
             from .brain import dispatch as brain_dispatch
             reply,doc=brain_dispatch(update,engine,text,s)

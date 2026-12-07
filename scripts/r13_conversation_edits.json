@@ -1,0 +1,88 @@
+{
+  "src/tosbot_ai/engine.py": [
+    [
+      "from . import reminder_manager as reminders",
+      "from . import reminder_manager as reminders\nfrom . import conversation_control as dialogue"
+    ],
+    [
+      "            self.flow = ConversationGraph(self.ai, self.s.owner_id, checkpoint_file)",
+      "            self.flow = ConversationGraph(self.ai, self.s.owner_id, checkpoint_file)\n            self._select_context_thread()"
+    ],
+    [
+      "    def _history_key(self):",
+      "    def _select_context_thread(self):\n        epoch=self._get_state('context_epoch')\n        if self.flow and isinstance(epoch,str) and re.fullmatch(r'[0-9a-f]{32}',epoch):\n            self.flow.config={'configurable':{'thread_id':str(self.s.owner_id)+':'+epoch}}\n\n    def _reset_context(self):\n        # A new persistent checkpoint namespace prevents old LangGraph history\n        # from being reloaded after restart. Completed records are untouched.\n        self._set_state('context_epoch',uuid4().hex)\n        self._set_state(self._history_key(),[])\n        for key in ('pending_admin','pending_directory','pending_mkdir'):\n            self._set_state(key,None)\n        dialogue.clear(self)\n        self._rc5d_chat_history=[]\n        self._select_context_thread()\n\n    def _history_key(self):"
+    ],
+    [
+      "        if raw in ('/batal','/cancel'):\n            self.db.delete_draft(self.s.owner_id)\n            self._set_state('pending_admin',None)\n            self._set_state('pending_directory',None)\n            self._set_state('pending_mkdir',None)\n            return 'Proses draft/konfirmasi admin dibatalkan.'",
+      "        if dialogue.CANCEL.fullmatch(raw):\n            self.db.delete_draft(self.s.owner_id)\n            self._reset_context()\n            return 'Draft aktif dan konteks percakapan dibatalkan. Data yang sudah tersimpan tidak diubah. Tombol transaksi/pembayaran yang masih aktif harus dibatalkan melalui tombol Batal.'"
+    ],
+    [
+      "        if pending and low in CONFIRMATIONS:\n            self._set_state('pending_directory',None)",
+      "        if pending and time.time()-pending.get('created_at',0)>300:\n            self._set_state('pending_directory',None)\n            pending=None\n        if pending and low in CONFIRMATIONS:\n            self._set_state('pending_directory',None)"
+    ],
+    [
+      "        if pending:\n            selected=safe_path(low,cwd)\n            if selected:\n                self._set_state('pending_directory',None)\n                return self.directory_agent.run(pending['operation'],selected)\n        if not pending and low in CONFIRMATIONS:\n            old=self._history()[-8:]\n            if old and old[-1].get('role')=='assistant':\n                previous=str(old[-1].get('content') or '').lower()\n                if 'apakah' in previous and ('direktori' in previous or 'folder' in previous):\n                    prior=next((parse_directory_command(str(h.get('content') or ''),cwd)\n                                for h in reversed(old[:-1]) if h.get('role')=='user'\n                                and parse_directory_command(str(h.get('content') or ''),cwd)),None)\n                    op,path=prior if prior else ('list',cwd)\n                    return self.directory_agent.run(op,path or cwd)",
+      "        if pending:\n            # An arbitrary short word (halo, test, a customer name) is not a path.\n            explicit=low.startswith(('/','./')) or low in ('home','script','skrip','ai-agent','agent','tosbot','.')\n            selected=safe_path(low,cwd) if explicit else None\n            self._set_state('pending_directory',None)\n            if selected:return self.directory_agent.run(pending['operation'],selected)"
+    ],
+    [
+      "{'operation':operation,'path':None}",
+      "{'operation':operation,'path':None,'created_at':int(time.time())}"
+    ],
+    [
+      "{'operation':op,'path':None}",
+      "{'operation':op,'path':None,'created_at':int(time.time())}"
+    ],
+    [
+      "        finance_control=handle_finance_control(self,text)",
+      "        if dialogue.CANCEL.fullmatch(text):return self._quick(text),None\n        if dialogue.GREETING.fullmatch(text):\n            self._reset_context()\n            return 'Halo! TosBot siap membantu. Mau mencari file Nextcloud, mengatur pengingat, atau pekerjaan lainnya?',None\n        if dialogue.SAVE.fullmatch(text):\n            return 'Jika pengingat sudah menampilkan “Pengingat tersimpan” atau “Jadwal diubah”, jadwal sudah aktif; tidak perlu simpan lagi. Untuk transaksi gunakan tombol Simpan, untuk PDF gunakan “sudah sesuai, buat PDF”.',None\n        local_reminder=dialogue.reminder_turn(self,text)\n        if local_reminder is not None:return local_reminder,None\n        finance_control=handle_finance_control(self,text)"
+    ],
+    [
+      "parsed=self.ai.understand(text,history,None)",
+      "parsed=self.ai.understand(text,[],None)"
+    ],
+    [
+      "        elif action=='reminder_add':answer=self._reminder_add(d)",
+      "        elif action=='reminder_add':\n            try:answer=self._reminder_add(dialogue.exact_time(text,d,self.s.tz))\n            except (ValueError,OverflowError,TypeError):answer='Tanggal atau jam pengingat tidak jelas. Tidak ada pengingat baru.'"
+    ],
+    [
+      "        # Upgrade old conversational follow-ups to actual read-only tools.\n        if text.lower().strip() in CONFIRMATIONS:\n            old=self._history()[-8:]\n            if old and old[-1].get('role')=='assistant':\n                previous=str(old[-1].get('content') or '').lower()\n                if 'apakah' in previous and 'ping' in previous:\n                    prior=next((parse_ping(str(h.get('content') or '')) for h in reversed(old[:-1])\n                                if h.get('role')=='user' and parse_ping(str(h.get('content') or ''))),None)\n                    if prior:\n                        answer=ping_private(*prior)\n                        self._remember(text,answer)\n                        return answer,None\n",
+      "        # Historical text alone never authorizes another tool call.\n"
+    ]
+  ],
+  "src/tosbot_ai/bot.py": [
+    [
+      "            engine.business_bridge=business_bridge\n            doc=None",
+      "            engine.business_bridge=business_bridge\n            engine._dialog_scope=(user['id'],msg.get('message_thread_id') or 0)\n            doc=None"
+    ],
+    [
+      "        if isinstance(engine,Engine):\n            engine.business_bridge=business_bridge",
+      "        if isinstance(engine,Engine):\n            engine.business_bridge=business_bridge\n            engine._dialog_scope=(user_id,0)"
+    ]
+  ],
+  "src/tosbot_ai/brain.py": [
+    [
+      "    if is_finance_control(text) or text.startswith('/') or DIRECT.search(text) or CONFIRM.fullmatch(text):return engine.handle(text)",
+      "    from .conversation_control import short_control\n    if short_control(text) or is_finance_control(text) or text.startswith('/') or DIRECT.search(text) or CONFIRM.fullmatch(text):return engine.handle(text)"
+    ]
+  ],
+  "src/tosbot_ai/nextcloud_search.py": [
+    [
+      "    t=text.strip()\n    command=",
+      "    t=text.strip()\n    if re.fullmatch(r'(?i)(?:cek|lihat|periksa)\\s+status\\s+nextcloud(?:\\s+office)?[.!?]*',t):return 'status',''\n    if re.fullmatch(r'(?i)status\\s+nextcloud(?:\\s+office)?[.!?]*',t):return 'status',''\n    if t.casefold()=='/routecheck':return 'routecheck',''\n    command="
+    ],
+    [
+      "        c=load()\n        if c is None:say(",
+      "        if kind=='routecheck':\n            say('TosBot R13 · Nextcloud router aktif · kanal '+('trusted group' if chat_id<0 else 'private owner')+'. Gunakan /nextcloudstatus untuk menguji koneksi.');return True\n        c=load()\n        if c is None:say("
+    ]
+  ],
+  "src/tosbot_ai/reminder_manager.py": [
+    [
+      "{REPEAT[repeat]}',buttons(rid,rev))",
+      "{REPEAT[repeat]}\\nSudah tersimpan; tidak perlu menekan Simpan. Tombol Geser mengubah jadwal.',buttons(rid,rev))"
+    ],
+    [
+      "    if repeat!='once':text+='\\nPengulangan selanjutnya mengikuti jadwal baru.'",
+      "    text+='\\nPerubahan sudah tersimpan; tidak perlu menekan Simpan.'\n    if repeat!='once':text+='\\nPengulangan selanjutnya mengikuti jadwal baru.'"
+    ]
+  ]
+}

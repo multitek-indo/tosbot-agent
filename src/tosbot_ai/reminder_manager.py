@@ -64,7 +64,7 @@ def add(engine,d):
                 (owner,title,ts,now)).lastrowid
             rev=0
             con.execute('INSERT INTO reminder_rules VALUES(?,?,?)',(rid,repeat,rev))
-    return ReminderMessage(f'⏰ Pengingat tersimpan:\n{title}\n{stamp(ts,engine.s.tz)}\n{REPEAT[repeat]}',buttons(rid,rev))
+    return ReminderMessage(f'⏰ Pengingat tersimpan:\n{title}\n{stamp(ts,engine.s.tz)}\n{REPEAT[repeat]}\nSudah tersimpan; tidak perlu menekan Simpan. Tombol Geser mengubah jadwal.',buttons(rid,rev))
 
 def list_active(db,owner,tz,offset=0):
     con=ensure(db)
@@ -126,6 +126,7 @@ def act(db,owner,tz,data,now=None):
         con.execute("UPDATE reminders SET due=?,state='pending' WHERE id=?",(due,rid))
         con.execute('INSERT OR REPLACE INTO reminder_rules VALUES(?,?,?)',(rid,repeat,rev+1))
     text=f"⏰ Jadwal diubah:\n{r['title']}\n{stamp(due,tz)}\n{REPEAT[repeat]}"
+    text+='\nPerubahan sudah tersimpan; tidak perlu menekan Simpan.'
     if repeat!='once':text+='\nPengulangan selanjutnya mengikuti jadwal baru.'
     return ReminderMessage(text,buttons(rid,rev+1))
 
