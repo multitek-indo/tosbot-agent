@@ -106,7 +106,7 @@ def reminder_turn(engine,text):
 def exact_time(text,d,tz):
     """Protect explicit clock times and calendar dates from model drift."""
     matches=list(re.finditer(r'(?i)\b(?:jam|pukul|pkl)\s*\.?\s*\d{1,2}(?:[.:]\d{2})?(?:\s*(?:pagi|siang|sore|malam|wib)\b)?',text))
-    matches=[m for m in matches if not re.search(r'\d\s*$',text[:m.start()])]
+    matches=[m for m in matches if not (re.search(r'(?i)\b(?:dalam|setelah)\s+\d+\s*$',text[:m.start()]) or (re.search(r'\b\d{1,3}\s*$',text[:m.start()]) and re.match(r'\s*menit\b',text[m.end():],re.I)))]
     if not matches:return d
     if len(matches)!=1:raise ValueError('Sebutkan satu jam pengingat yang jelas.')
     tm=clock(matches[0].group())
