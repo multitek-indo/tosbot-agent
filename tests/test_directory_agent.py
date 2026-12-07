@@ -99,7 +99,7 @@ class AgentDirectoryTests(unittest.TestCase):
             with patch.object(self.engine.directory_agent,'run') as run:
                 result,_=self.engine.handle('iya')
                 run.assert_not_called()
-        self.assertIn('Sebutkan permintaan baru',result)
+        self.assertIn('Tidak ada konfirmasi aktif',result)
 
     def test_outside_denied(self):
         result,_=self.engine.handle('cek dir root')

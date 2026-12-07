@@ -47,6 +47,10 @@
     [
       "        # Upgrade old conversational follow-ups to actual read-only tools.\n        if text.lower().strip() in CONFIRMATIONS:\n            old=self._history()[-8:]\n            if old and old[-1].get('role')=='assistant':\n                previous=str(old[-1].get('content') or '').lower()\n                if 'apakah' in previous and 'ping' in previous:\n                    prior=next((parse_ping(str(h.get('content') or '')) for h in reversed(old[:-1])\n                                if h.get('role')=='user' and parse_ping(str(h.get('content') or ''))),None)\n                    if prior:\n                        answer=ping_private(*prior)\n                        self._remember(text,answer)\n                        return answer,None\n",
       "        # Historical text alone never authorizes another tool call.\n"
+    ],
+    [
+      "        # An explicit 'buatkan penawaran ...' always starts a FRESH document.",
+      "        if not draft and low in CONFIRMATIONS:\n            return 'Tidak ada konfirmasi aktif. Sebutkan permintaan yang ingin dilakukan.',None\n        # An explicit 'buatkan penawaran ...' always starts a FRESH document."
     ]
   ],
   "src/tosbot_ai/bot.py": [

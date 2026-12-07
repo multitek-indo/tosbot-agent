@@ -625,6 +625,8 @@ class Engine:
         if draft and low in ('batal dokumen','batalkan invoice','batalkan penawaran'):
             self.db.delete_draft(self.s.owner_id)
             return 'Draft dokumen dibatalkan.',None
+        if not draft and low in CONFIRMATIONS:
+            return 'Tidak ada konfirmasi aktif. Sebutkan permintaan yang ingin dilakukan.',None
         # An explicit 'buatkan penawaran ...' always starts a FRESH document.
         # Do not feed an old LangGraph checkpoint into that independent request.
         reuse = None if reminder_context else reuse_request(text)
