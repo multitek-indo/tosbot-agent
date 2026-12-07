@@ -104,21 +104,16 @@ def reminder_turn(engine,text):
         return 'Tanggal atau jam tidak valid/ambigu. Gunakan tanggal lengkap dan jam 24 jam, misalnya jam 09.00. Tidak ada pengingat baru.'
 
 def exact_time(text,d,tz):
-    """Protect numeric clock supplied by user even in AI-parsed reminder requests.
-
-    If exactly one explicit clock occurs, replace the model's hour/minute,
-    preserving its date unless a clear calendar date is present. Ambiguous
-    multiple clocks or unsupported time qualifiers are rejected, not guessed.
-    """
+    """Protect explicit clock times and calendar dates from model drift."""
     matches=list(re.finditer(r'(?i)\b(?:jam|pukul|pkl)\s*\.?\s*\d{1,2}(?:[.:]\d{2})?(?:\s*(?:pagi|siang|sore|malam|wib)\b)?',text))
-    matches=[m for m in matches if not re.search(r'\d\s*
+    matches=[m for m in matches if not re.search(r'\d\s*$',text[:m.start()])]
+    if not matches:return d
     if len(matches)!=1:raise ValueError('Sebutkan satu jam pengingat yang jelas.')
     tm=clock(matches[0].group())
     if tm is None or not isinstance(d.get('due'),str):return d
     due=datetime.fromisoformat(d['due'].replace('Z','+00:00'))
     if due.tzinfo:due=due.astimezone(tz)
     else:due=due.replace(tzinfo=tz)
-    # Explicit calendar date must not be shifted by the LLM.
     calendar=list(re.finditer(r'(?i)\b'+DATE+r'\b',text))
     if len(calendar)>1:raise ValueError('Sebutkan satu tanggal pengingat.')
     if calendar:
@@ -127,19 +122,4 @@ def exact_time(text,d,tz):
     else:
         relative=re.search(r'(?i)\b(besok|hari ini|lusa)\b',text)
         if relative:due=datetime.combine(date_part(relative[0],datetime.now(tz)),due.timetz())
-    return {**d,'due':due.replace(hour=tm[0],minute=tm[1],second=0,microsecond=0).isoformat()}
-,text[:m.start()])]
-    if not matches:return d
-    if len(matches)!=1:raise ValueError('Sebutkan satu jam pengingat yang jelas.')
-    tm=clock(matches[0].group())
-    if tm is None or not isinstance(d.get('due'),str):return d
-    due=datetime.fromisoformat(d['due'].replace('Z','+00:00'))
-    if due.tzinfo:due=due.astimezone(tz)
-    else:due=due.replace(tzinfo=tz)
-    # Explicit calendar date must not be shifted by the LLM.
-    calendar=list(re.finditer(r'(?i)\b'+DATE+r'\b',text))
-    if len(calendar)>1:raise ValueError('Sebutkan satu tanggal pengingat.')
-    if calendar:
-        day=date_part(calendar[0].group(),datetime.now(tz))
-        due=datetime.combine(day,due.timetz())
     return {**d,'due':due.replace(hour=tm[0],minute=tm[1],second=0,microsecond=0).isoformat()}
